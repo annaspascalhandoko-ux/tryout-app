@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
+import { AuthLayout } from '../components/AuthLayout';
+import { Button, Icon, Input } from '../components/ui';
 
 export default function Login() {
   const [email, setEmail] = useState('');
@@ -10,7 +12,6 @@ export default function Login() {
   const [errorMsg, setErrorMsg] = useState('');
   const { user, profile, loading: authLoading } = useAuth();
 
-  // If already authenticated and profile is loaded, redirect
   if (!authLoading && user && profile) {
     return <Navigate to={`/${profile.role}`} replace />;
   }
@@ -21,73 +22,21 @@ export default function Login() {
     setErrorMsg('');
 
     try {
-      const { error } = await supabase.auth.signInWithPassword({
-        email,
-        password,
-      });
-
-      if (error) {
-        setErrorMsg(error.message);
-      } else {
-        // We'll let the onAuthStateChange in AuthContext handle routing 
-        // after profile is fetched. But we could also proactively navigate.
-        // The App routing component will handle redirection based on profile.
-      }
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) setErrorMsg(error.message);
     } catch (err: any) {
-      setErrorMsg(err.message || 'An unexpected error occurred.');
+      setErrorMsg(err.message || 'Terjadi kesalahan yang tidak terduga.');
     } finally {
       setLoading(false);
     }
   };
 
-  return (
-    <div className="app-container" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh' }}>
-      <div className="status-card" style={{ width: '100%', maxWidth: '400px', padding: '2rem' }}>
-        <h2 style={{ textAlign: 'center', marginBottom: '1.5rem' }}>Login</h2>
-        
-        {errorMsg && (
-          <div style={{ backgroundColor: '#fee2e2', color: '#b91c1c', padding: '0.75rem', borderRadius: '4px', marginBottom: '1rem' }}>
-            {errorMsg}
-          </div>
-        )}
-
-        <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-          <div>
-            <label style={{ display: 'block', marginBottom: '0.5rem' }}>Email</label>
-            <input 
-              type="email" 
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required 
-              style={{ width: '100%', padding: '0.75rem', borderRadius: '4px', border: '1px solid #ccc' }}
-            />
-          </div>
-          
-          <div>
-            <label style={{ display: 'block', marginBottom: '0.5rem' }}>Password</label>
-            <input 
-              type="password" 
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required 
-              style={{ width: '100%', padding: '0.75rem', borderRadius: '4px', border: '1px solid #ccc' }}
-            />
-          </div>
-          
-          <button 
-            type="submit" 
-            className="btn btn-primary" 
-            disabled={loading}
-            style={{ marginTop: '1rem', width: '100%' }}
-          >
-            {loading ? 'Logging in...' : 'Login'}
-          </button>
-        </form>
-
-        <p style={{ marginTop: '1.5rem', textAlign: 'center' }}>
-          Don't have an account? <Link to="/register" style={{ color: '#2563eb' }}>Register here</Link>
-        </p>
-      </div>
-    </div>
-  );
+  return <AuthLayout title="Senang bertemu lagi" description="Masuk ke akunmu untuk melanjutkan perjalanan belajar." footer={<>Belum punya akun? <Link to="/register">Daftar sekarang <Icon name="arrow" size={15} /></Link></>}>
+    <form className="auth-form" onSubmit={handleLogin}>
+      {errorMsg && <div className="auth-error" role="alert"><span className="error-symbol">!</span><span>{errorMsg}</span></div>}
+      <Input label="Alamat email" id="login-email" type="email" autoComplete="email" placeholder="nama@email.com" value={email} onChange={(e) => setEmail(e.target.value)} required />
+      <Input label="Password" id="login-password" type="password" autoComplete="current-password" placeholder="Masukkan password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+      <Button type="submit" className="auth-submit" disabled={loading}>{loading ? 'Sedang masuk…' : <>Masuk ke akun <Icon name="arrow" size={17} /></>}</Button>
+    </form>
+  </AuthLayout>;
 }

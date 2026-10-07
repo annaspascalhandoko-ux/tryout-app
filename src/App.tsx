@@ -5,6 +5,7 @@ import ProtectedRoute from './components/ProtectedRoute';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import GuruDashboard from './pages/GuruDashboard';
+import BankSoal from './pages/BankSoal';
 import SiswaDashboard from './pages/SiswaDashboard';
 import './index.css';
 
@@ -31,6 +32,14 @@ export default function App() {
                 <GuruDashboard />
               </ProtectedRoute>
             } 
+          />
+          <Route
+            path="/guru/bank-soal"
+            element={
+              <ProtectedRoute allowedRole="guru">
+                <BankSoal />
+              </ProtectedRoute>
+            }
           />
           <Route 
             path="/siswa" 
