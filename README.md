@@ -1,31 +1,16 @@
 # Tryout App
 
-A web-based tryout application built with React, TypeScript, Vite, and Supabase.
+Web-based Try Out application for managing questions, running timed exams, and viewing results.
 
-## Project Setup
+## Stack
+- React + TypeScript + Vite
+- Supabase Auth + PostgreSQL
 
-1. Copy the environment variables example file:
-   ```bash
-   cp .env.example .env.local
-   ```
-   
-2. Fill in your Supabase credentials in `.env.local`:
-   - `VITE_SUPABASE_URL`: Your Supabase project URL
-   - `VITE_SUPABASE_PUBLISHABLE_KEY`: Your Supabase anon/public key
-   
-   *Note: Never commit your actual credentials. `.env.local` is ignored in version control.*
+## Development
 
-3. Install dependencies:
-   ```bash
-   npm install
-   ```
+1. Copy `.env.example` to `.env.local`.
+2. Fill in the Supabase URL and publishable key.
+3. Run `npm install`.
+4. Run `npm run dev`.
 
-4. Start the development server:
-   ```bash
-   npm run dev
-   ```
-
-## Technology Stack
-- Frontend: React + TypeScript + Vite
-- Backend/Database: Supabase
-- Styling: Plain CSS
+The MVP has two roles: Guru and Siswa.
