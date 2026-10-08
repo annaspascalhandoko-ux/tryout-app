@@ -13,7 +13,7 @@ type AnswerState = Record<number, string>;
 type SaveState = Record<number, 'saving' | 'saved' | 'error'>;
 
 const logDatabaseError = (context: string, error: { code?: string; message: string; details?: string; hint?: string }) => {
-  if (import.meta.env.DEV) console.error(`[${context}]`, { code: error.code, message: error.message, details: error.details, hint: error.hint });
+  if (import.meta.env.DEV) console.error(`[${context}] ${JSON.stringify({ code: error.code, message: error.message, details: error.details, hint: error.hint })}`);
 };
 
 export default function SiswaExamSession() {
@@ -74,11 +74,11 @@ export default function SiswaExamSession() {
     setSaveStates((previous) => ({ ...previous, [question.question_id]: 'saving' }));
     const prior = saveQueues.current.get(question.question_id) ?? Promise.resolve();
     const next = prior.catch(() => undefined).then(async () => {
-      const { error: saveError } = await supabase.from('answers').upsert({
-        session_id: session.id,
-        question_id: question.question_id,
-        student_answer: choice,
-      }, { onConflict: 'session_id,question_id' });
+      const { error: saveError } = await supabase.rpc('save_student_exam_answer', {
+        p_session_id: session.id,
+        p_question_id: question.question_id,
+        p_student_answer: choice,
+      });
       if (saveError) {
         logDatabaseError(`SiswaExamSession.saveAnswer session=${session.id} question=${question.question_id}`, saveError);
         setSaveStates((previous) => ({ ...previous, [question.question_id]: 'error' }));
