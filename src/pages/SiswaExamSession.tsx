@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { DashboardLayout } from '../components/DashboardLayout';
 import { Button, Card, EmptyState, Feedback, LoadingState } from '../components/ui';
 import { useAuth } from '../contexts/AuthContext';
@@ -34,6 +34,7 @@ const formatCountdown = (seconds: number) => {
 
 export default function SiswaExamSession() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const { profile, user } = useAuth();
   const [session, setSession] = useState<ExamSession | null>(null);
   const [questions, setQuestions] = useState<Question[]>([]);
@@ -65,9 +66,10 @@ export default function SiswaExamSession() {
     setSession((previous) => previous ? { ...previous, status: data } : previous);
     setQuestions([]);
     setRemainingSeconds(0);
+    navigate(`/siswa/hasil/${sessionId}`, { replace: true });
     finalizingRef.current = false;
     setFinalizing(false);
-  }, []);
+  }, [navigate]);
 
   const load = useCallback(async () => {
     if (!user || !id || !/^\d+$/.test(id)) { setLoading(false); return; }
@@ -206,6 +208,7 @@ export default function SiswaExamSession() {
         <span className="exam-complete-icon" aria-hidden="true">✓</span>
         <h2>Try Out sudah dikumpulkan</h2>
         <p>{session.status === 'auto_submitted' ? 'Waktu pengerjaan habis dan jawaban yang tersimpan sudah dikumpulkan otomatis.' : 'Jawaban yang tersimpan sudah dikumpulkan. Kamu tidak dapat mengubahnya lagi.'}</p>
+        <Link className="button button-primary" to={`/siswa/hasil/${session.id}`}>Lihat hasil</Link>
         <Link className="button button-secondary" to="/siswa/tryout">Kembali ke daftar tryout</Link>
       </Card> : error ? <Card><Feedback>{error}</Feedback><Button variant="secondary" onClick={() => void load()}>Coba lagi</Button>{remainingSeconds <= 0 && <Button onClick={() => void finalizeSession(session.id)} disabled={finalizing}>Coba kumpulkan lagi</Button>}</Card> : questions.length === 0 ? <Card><EmptyState icon="clipboard" title="Belum ada soal" description="Paket ini belum memiliki soal yang dapat dikerjakan." /></Card> : <>
         <div className="exam-topline"><div><span className="exam-eyebrow">SESI TRY OUT</span><h2>Mengerjakan soal</h2><span className="exam-progress-copy">{answeredCount} dari {questions.length} dijawab</span></div><div className="exam-session-actions"><div className={`exam-countdown${urgent ? ' is-urgent' : ''}`} aria-label={`Waktu tersisa ${formatCountdown(remainingSeconds)}`}><span>Waktu tersisa</span><strong>{formatCountdown(remainingSeconds)}</strong></div><Button variant="danger" onClick={() => void submit()} disabled={finalizing || remainingSeconds <= 0}>{finalizing ? 'Mengumpulkan…' : 'Kumpulkan Try Out'}</Button></div></div>

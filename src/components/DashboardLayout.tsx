@@ -17,7 +17,7 @@ const guruNav: NavItem[] = [
 const siswaNav: NavItem[] = [
   { label: 'Beranda', icon: 'grid', href: '/siswa', available: true },
   { label: 'Tryout', icon: 'clipboard', href: '/siswa/tryout', available: true },
-  { label: 'Hasil', icon: 'check', badge: 'Segera hadir' },
+  { label: 'Hasil', icon: 'check', href: '/siswa/hasil', available: true },
 ];
 
 export function DashboardLayout({ role, name, title, onLogout, children }: { role: Role; name?: string; title: string; onLogout: () => void; children: ReactNode }) {
@@ -44,6 +44,8 @@ export function DashboardLayout({ role, name, title, onLogout, children }: { rol
                 ? location.pathname === '/guru/bank-soal'
               : item.href === '/siswa/tryout'
                 ? location.pathname.startsWith('/siswa/tryout')
+              : item.href === '/siswa/hasil'
+                ? location.pathname.startsWith('/siswa/hasil')
                 : location.pathname === item.href && !location.hash
           );
           const contents = <><Icon name={item.icon} size={19} /><span>{item.label}</span>{item.badge && <Badge>{item.badge}</Badge>}</>;

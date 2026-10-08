@@ -24,7 +24,7 @@ export default function SiswaDashboard() {
       <div className="section-heading student-heading"><div><span className="eyebrow">RUANG BELAJAR</span><h2>Siap untuk langkah berikutnya?</h2><p>Semua aktivitas persiapan tryout akan tersedia dari sini.</p></div></div>
       <section className="student-feature-grid">
         <Card className="student-feature-card"><span className="stat-icon stat-icon-blue"><Icon name="clipboard" size={21} /></span><Badge tone="success">Bisa dibuka</Badge><h3>Tryout tersedia di sini</h3><p>Lihat tryout yang sedang dibuka dan detail pengerjaannya.</p><Link className="inline-link" to="/siswa/tryout">Lihat tryout <Icon name="arrow" size={14} /></Link></Card>
-        <Card className="student-feature-card"><span className="stat-icon stat-icon-violet"><Icon name="check" size={21} /></span><Badge>Segera hadir</Badge><h3>Perkembangan belajarmu</h3><p>Lihat hasil dan pantau perkembangan belajarmu di satu tempat.</p></Card>
+        <Card className="student-feature-card"><span className="stat-icon stat-icon-violet"><Icon name="check" size={21} /></span><Badge tone="success">Bisa dibuka</Badge><h3>Hasil tryout</h3><p>Lihat hasil tryout yang sudah kamu kumpulkan.</p><Link className="inline-link" to="/siswa/hasil">Lihat hasil <Icon name="arrow" size={14} /></Link></Card>
       </section>
       <Card className="student-note"><span className="next-step-icon"><Icon name="sparkle" size={20} /></span><div><strong>Ruang belajar yang terus bertumbuh</strong><p>Guru akan menyiapkan mata pelajaran dan tryout untuk mendukung persiapanmu.</p></div></Card>
     </div>

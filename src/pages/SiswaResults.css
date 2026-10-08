@@ -1,0 +1,23 @@
+.results-page { max-width: 980px; }
+.results-page > .student-back-link { display: inline-flex; margin-bottom: 8px; }
+.results-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin: 4px 0 20px; }
+.results-heading h2 { margin: 5px 0; color: #20293a; font-family: Manrope, sans-serif; font-size: 1.55rem; letter-spacing: -.035em; }
+.results-heading p { margin: 0; color: #788396; font-size: .82rem; }
+.result-score-card { display: flex; min-height: 165px; flex-direction: column; align-items: center; justify-content: center; gap: 3px; background: linear-gradient(135deg,#f7f6ff,#fff); }
+.result-score-card span,.result-score-card small { color: #788396; font-size: .78rem; }
+.result-score-card strong { color: #5549c8; font-family: Manrope,sans-serif; font-size: 3rem; line-height: 1.1; }
+.result-stat-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px; margin: 15px 0; }
+.result-stat-grid .card { display: flex; flex-direction: column; gap: 7px; }
+.result-stat-grid span,.result-meta span,.result-history-score span { color: #788396; font-size: .75rem; }
+.result-stat-grid strong { color: #283346; font-size: 1.35rem; }
+.result-meta { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px; }
+.result-meta > div { display: flex; flex-direction: column; gap: 6px; }
+.result-meta strong { color: #344052; font-size: .8rem; font-weight: 600; }
+.result-history-list { display: grid; gap: 12px; }
+.result-history-card { display: flex; align-items: center; gap: 18px; }
+.result-history-copy { flex: 1; min-width: 0; }
+.result-history-copy h3 { margin: 9px 0 4px; color: #283346; font-size: .98rem; }
+.result-history-copy p { margin: 0; color: #788396; font-size: .75rem; }
+.result-history-score { display: flex; min-width: 70px; flex-direction: column; gap: 3px; }
+.result-history-score strong { color: #5549c8; font-size: 1.25rem; }
+@media(max-width:680px) { .result-stat-grid,.result-meta { grid-template-columns: 1fr; } .result-history-card { align-items: flex-start; flex-wrap: wrap; } .result-history-card > .button { width: 100%; justify-content: center; } .results-heading { align-items: flex-start; } }

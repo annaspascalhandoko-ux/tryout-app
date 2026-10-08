@@ -11,6 +11,8 @@ import SiswaDashboard from './pages/SiswaDashboard';
 import SiswaTryout from './pages/SiswaTryout';
 import SiswaTryoutDetail from './pages/SiswaTryoutDetail';
 import SiswaExamSession from './pages/SiswaExamSession';
+import SiswaExamResult from './pages/SiswaExamResult';
+import SiswaExamHistory from './pages/SiswaExamHistory';
 import './index.css';
 
 function RoleRedirectHelper() {
@@ -64,6 +66,8 @@ export default function App() {
           <Route path="/siswa/tryout" element={<ProtectedRoute allowedRole="siswa"><SiswaTryout /></ProtectedRoute>} />
           <Route path="/siswa/tryout/:id" element={<ProtectedRoute allowedRole="siswa"><SiswaTryoutDetail /></ProtectedRoute>} />
           <Route path="/siswa/session/:id" element={<ProtectedRoute allowedRole="siswa"><SiswaExamSession /></ProtectedRoute>} />
+          <Route path="/siswa/hasil" element={<ProtectedRoute allowedRole="siswa"><SiswaExamHistory /></ProtectedRoute>} />
+          <Route path="/siswa/hasil/:sessionId" element={<ProtectedRoute allowedRole="siswa"><SiswaExamResult /></ProtectedRoute>} />
 
           {/* Root redirect */}
           <Route 
