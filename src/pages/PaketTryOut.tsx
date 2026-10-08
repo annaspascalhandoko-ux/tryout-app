@@ -10,6 +10,7 @@ interface Question { id: number; subject_id: number; question: string; weight: n
 interface Tryout { id: number; guru_id: string; subject_id: number; title: string; description: string | null; duration: number; start_at: string | null; end_at: string | null; status: 'draft' | 'published' | 'closed'; created_at: string }
 interface TryoutQuestion { id: number; tryout_id: number; question_id: number; question_order: number }
 interface PackageForm { title: string; description: string; subject_id: string; duration: string; start_at: string; end_at: string }
+type PackageStep = 'details' | 'questions' | 'review';
 
 const blankForm: PackageForm = { title: '', description: '', subject_id: '', duration: '60', start_at: '', end_at: '' };
 const messageOf = (error: unknown) => error instanceof Error ? error.message : 'Terjadi kesalahan yang tidak terduga.';
@@ -34,9 +35,10 @@ export default function PaketTryOut() {
   const [editing, setEditing] = useState<Tryout | null>(null);
   const [form, setForm] = useState<PackageForm>(blankForm);
   const [selected, setSelected] = useState<number[]>([]);
+  const [step, setStep] = useState<PackageStep>('details');
+  const [questionSearch, setQuestionSearch] = useState('');
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
-  const [publishingId, setPublishingId] = useState<number | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
 
   // Keep Modal's close handler stable while form state changes. Modal uses this
@@ -72,15 +74,29 @@ export default function PaketTryOut() {
   const logout = async () => { await supabase.auth.signOut(); navigate('/login'); };
   const subjectMap = useMemo(() => new Map(subjects.map((subject) => [subject.id, subject.name])), [subjects]);
   const questionMap = useMemo(() => new Map(questions.map((question) => [question.id, question])), [questions]);
+  const questionsForSubject = useMemo(
+    () => {
+      const search = questionSearch.trim().toLocaleLowerCase('id');
+      return questions.filter((question) => String(question.subject_id) === form.subject_id
+        && (!search || question.question.toLocaleLowerCase('id').includes(search)));
+    },
+    [questions, form.subject_id, questionSearch],
+  );
 
-  const startCreate = () => { setEditing(null); setForm({ ...blankForm }); setSelected([]); setFormError(''); setNotice(''); setOpen(true); };
-  const startEdit = async (item: Tryout) => {
+  const startCreate = () => { setEditing(null); setForm({ ...blankForm, subject_id: subjects.length === 1 ? String(subjects[0].id) : '' }); setSelected([]); setStep('details'); setQuestionSearch(''); setFormError(''); setNotice(''); setOpen(true); };
+  const startEdit = async (item: Tryout, openForPublishReview = false) => {
     setEditing(item); setForm({ title: item.title, description: item.description ?? '', subject_id: String(item.subject_id), duration: String(item.duration), start_at: toLocalInput(item.start_at), end_at: toLocalInput(item.end_at) });
-    setFormError(''); setNotice('');
+    setStep('details'); setQuestionSearch(''); setFormError(''); setNotice('');
     try {
       const { data, error } = await supabase.from('tryout_questions').select('question_id,question_order').eq('tryout_id', item.id).order('question_order');
       if (error) throw error;
-      setSelected(((data ?? []) as { question_id: number; question_order: number }[]).map((row) => row.question_id));
+      const questionIds = ((data ?? []) as { question_id: number; question_order: number }[]).map((row) => row.question_id);
+      setSelected(questionIds);
+      if (openForPublishReview) {
+        const scheduleIsValid = Boolean(item.start_at && item.end_at && new Date(item.end_at).getTime() > new Date(item.start_at).getTime());
+        if (scheduleIsValid && questionIds.length > 0) setStep('review');
+        else setFormError('Lengkapi jadwal dan pilih minimal satu soal untuk memublikasikan paket.');
+      }
       setOpen(true);
     } catch (error) { setPageError(`Daftar soal dalam paket gagal dimuat: ${messageOf(error)}`); }
   };
@@ -96,12 +112,29 @@ export default function PaketTryOut() {
     if (!subjects.some((subject) => String(subject.id) === form.subject_id)) return 'Pilih mata pelajaran yang valid.';
     const duration = Number(form.duration);
     if (!Number.isInteger(duration) || duration <= 0) return 'Durasi harus berupa bilangan bulat lebih dari 0 menit.';
-    if (!form.start_at || !form.end_at) return 'Periode mulai dan selesai wajib diisi.';
-    const start = new Date(form.start_at).getTime(); const end = new Date(form.end_at).getTime();
-    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return 'Periode selesai harus setelah periode mulai.';
+    if (publish && (!form.start_at || !form.end_at)) return 'Lengkapi jadwal mulai dan selesai sebelum publish.';
+    if (Boolean(form.start_at) !== Boolean(form.end_at)) return 'Isi jadwal mulai dan selesai, atau kosongkan keduanya untuk menyimpan draft.';
+    if (form.start_at && form.end_at) {
+      const start = new Date(form.start_at).getTime(); const end = new Date(form.end_at).getTime();
+      if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return 'Periode selesai harus setelah periode mulai.';
+    }
     if (publish && selected.length === 0) return 'Pilih minimal satu soal sebelum mempublikasikan paket.';
     if (selected.some((id) => !questionMap.has(id))) return 'Ada soal terpilih yang tidak lagi tersedia di Bank Soal. Muat ulang lalu pilih kembali.';
     return '';
+  };
+
+  const goToQuestions = () => {
+    const validation = validate(false);
+    if (validation) { setFormError(validation); return; }
+    setFormError('');
+    setStep('questions');
+  };
+
+  const goToReview = () => {
+    const validation = validate(true);
+    if (validation) { setFormError(validation); return; }
+    setFormError('');
+    setStep('review');
   };
 
   const persist = async (publish: boolean) => {
@@ -110,7 +143,7 @@ export default function PaketTryOut() {
     const validation = validate(publish); if (validation) { setFormError(validation); return; }
     setSaving(true);
     try {
-      const payload = { guru_id: user.id, subject_id: Number(form.subject_id), title: form.title.trim(), description: form.description.trim() || null, duration: Number(form.duration), start_at: new Date(form.start_at).toISOString(), end_at: new Date(form.end_at).toISOString(), status: publish ? 'published' : editing?.status ?? 'draft' };
+      const payload = { guru_id: user.id, subject_id: Number(form.subject_id), title: form.title.trim(), description: form.description.trim() || null, duration: Number(form.duration), start_at: form.start_at ? new Date(form.start_at).toISOString() : null, end_at: form.end_at ? new Date(form.end_at).toISOString() : null, status: publish ? 'published' : editing?.status ?? 'draft' };
       let tryoutId = editing?.id;
       if (editing) {
         const { error } = await supabase.from('tryouts').update(payload).eq('id', editing.id).eq('guru_id', user.id);
@@ -132,21 +165,6 @@ export default function PaketTryOut() {
       await load();
     } catch (error) { setFormError(`Paket gagal disimpan: ${messageOf(error)}`); }
     finally { setSaving(false); }
-  };
-
-  const publishPackage = async (item: Tryout) => {
-    const chosen = links.filter((link) => link.tryout_id === item.id);
-    if (!item.title.trim() || !item.subject_id || item.duration <= 0 || !item.start_at || !item.end_at || new Date(item.end_at).getTime() <= new Date(item.start_at).getTime() || chosen.length === 0) {
-      setPageError('Paket belum lengkap. Edit paket, lengkapi informasi, periode, dan pilih minimal satu soal sebelum publish.'); return;
-    }
-    if (!window.confirm(`Publikasikan paket “${item.title}”?`)) return;
-    setPublishingId(item.id); setPageError(''); setNotice('');
-    try {
-      const { error } = await supabase.from('tryouts').update({ status: 'published' }).eq('id', item.id).eq('guru_id', user?.id ?? '');
-      if (error) throw error;
-      setNotice('Paket berhasil dipublikasikan.'); await load();
-    } catch (error) { setPageError(`Paket gagal dipublikasikan: ${messageOf(error)}`); }
-    finally { setPublishingId(null); }
   };
 
   const deletePackage = async (item: Tryout) => {
@@ -192,28 +210,54 @@ export default function PaketTryOut() {
               const count = links.filter((link) => link.tryout_id === item.id).length;
               const tone = item.status === 'published' ? 'success' : item.status === 'closed' ? 'warning' : 'neutral';
               return <Card className="tryout-card" key={item.id}>
-                <div className="tryout-card-head"><div><Badge tone={tone}>{item.status === 'published' ? 'Published' : item.status === 'closed' ? 'Ditutup' : 'Draft'}</Badge><span className="tryout-subject"><Icon name="book" size={14} /> {subjectMap.get(item.subject_id) ?? 'Mata pelajaran'}</span></div><div className="tryout-actions"><Button variant="secondary" onClick={() => void startEdit(item)}><Icon name="edit" size={15} /> Edit</Button>{item.status === 'draft' && <Button onClick={() => void publishPackage(item)} disabled={publishingId === item.id}>{publishingId === item.id ? 'Memublikasikan…' : 'Publish'}</Button>}<Button variant="danger" className="tryout-delete-button" onClick={() => void deletePackage(item)} disabled={deletingId === item.id}>{deletingId === item.id ? 'Menghapus…' : <><Icon name="trash" size={15} /> Hapus</>}</Button></div></div>
+                <div className="tryout-card-head"><div><Badge tone={tone}>{item.status === 'published' ? 'Published' : item.status === 'closed' ? 'Ditutup' : 'Draft'}</Badge><span className="tryout-subject"><Icon name="book" size={14} /> {subjectMap.get(item.subject_id) ?? 'Mata pelajaran'}</span></div><div className="tryout-actions"><Button variant="secondary" onClick={() => void startEdit(item)}><Icon name="edit" size={15} /> Edit</Button>{item.status === 'draft' && <Button onClick={() => void startEdit(item, true)}>Periksa &amp; publish</Button>}<Button variant="danger" className="tryout-delete-button" onClick={() => void deletePackage(item)} disabled={deletingId === item.id}>{deletingId === item.id ? 'Menghapus…' : <><Icon name="trash" size={15} /> Hapus</>}</Button></div></div>
                 <h3>{item.title}</h3>{item.description && <p className="tryout-description">{item.description}</p>}
                 <div className="tryout-meta"><span><Icon name="clock" size={15} /> {item.duration} menit</span><span><Icon name="clipboard" size={15} /> {count} soal</span><span>{item.start_at ? new Date(item.start_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : 'Belum dijadwalkan'} – {item.end_at ? new Date(item.end_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : 'Belum dijadwalkan'}</span></div>
               </Card>;
             })}</div>}
     </div>
     {open && <Modal title={editing ? 'Edit Paket Try Out' : 'Buat Paket Try Out'} onClose={closeModal}>
+      <ol className="tryout-progress" aria-label="Tahap pembuatan paket">
+        <li className={step === 'details' ? 'is-current' : ''}><span>1</span> Informasi</li>
+        <li className={step === 'questions' ? 'is-current' : ''}><span>2</span> Pilih soal</li>
+        <li className={step === 'review' ? 'is-current' : ''}><span>3</span> Periksa</li>
+      </ol>
       {formError && <div className="tryout-form-message"><Feedback>{formError}</Feedback></div>}
-      <form className="tryout-form" onSubmit={(event) => { event.preventDefault(); void persist(false); }}>
-        <Input label="Judul paket" id="tryout-title" value={form.title} onChange={(event) => setForm((v) => ({ ...v, title: event.target.value }))} required placeholder="Contoh: Try Out Matematika Bab 1" />
-        <Textarea label="Deskripsi" id="tryout-description" value={form.description} onChange={(event) => setForm((v) => ({ ...v, description: event.target.value }))} rows={3} placeholder="Deskripsi singkat paket (opsional)" />
-        <div className="tryout-fields-row"><div className="field"><label htmlFor="tryout-subject">Mata pelajaran</label><select id="tryout-subject" value={form.subject_id} onChange={(event) => setForm((v) => ({ ...v, subject_id: event.target.value }))} required><option value="">Pilih mata pelajaran</option>{subjects.map((subject) => <option value={subject.id} key={subject.id}>{subject.name}</option>)}</select></div><Input label="Durasi (menit)" id="tryout-duration" type="number" min="1" step="1" value={form.duration} onChange={(event) => setForm((v) => ({ ...v, duration: event.target.value }))} required /></div>
-        <div className="tryout-fields-row"><Input label="Periode mulai" id="tryout-start" type="datetime-local" value={form.start_at} onChange={(event) => setForm((v) => ({ ...v, start_at: event.target.value }))} required /><Input label="Periode selesai" id="tryout-end" type="datetime-local" value={form.end_at} onChange={(event) => setForm((v) => ({ ...v, end_at: event.target.value }))} required /></div>
-        <section className="tryout-question-picker"><div className="tryout-section-title"><div><h3>Pilih soal dari Bank Soal</h3><p>{selected.length} soal dipilih · urutan dapat diatur</p></div><Badge tone="primary">{questions.length} tersedia</Badge></div>
-          {questions.length === 0 ? <p className="tryout-no-questions">Belum ada soal. Tambahkan soal terlebih dahulu di <a href="/guru/bank-soal">Bank Soal</a>.</p> : <div className="tryout-question-options">{questions.map((question) => {
-            const checked = selected.includes(question.id);
-            return <label className={`tryout-question-choice${checked ? ' is-selected' : ''}`} key={question.id}><input type="checkbox" checked={checked} onChange={() => setSelected((current) => checked ? current.filter((id) => id !== question.id) : [...current, question.id])} /><span className="tryout-question-copy"><strong>{question.question}</strong><small>{subjectMap.get(question.subject_id) ?? 'Mata pelajaran'} · Bobot {question.weight}</small></span></label>;
-          })}</div>}
-        </section>
-        {selected.length > 0 && <section className="tryout-selected"><h3>Urutan soal dalam paket</h3><ol>{selected.map((id, index) => { const question = questionMap.get(id); return <li key={`${id}-${index}`}><span>{question?.question ?? 'Soal tidak tersedia'}</span><div><Button variant="ghost" className="tryout-order-button" type="button" aria-label="Naikkan urutan" disabled={index === 0} onClick={() => moveQuestion(index, -1)}>↑</Button><Button variant="ghost" className="tryout-order-button" type="button" aria-label="Turunkan urutan" disabled={index === selected.length - 1} onClick={() => moveQuestion(index, 1)}>↓</Button></div></li>; })}</ol></section>}
-        <div className="tryout-form-actions"><Button variant="secondary" type="button" onClick={() => setOpen(false)} disabled={saving}>Batal</Button><Button variant="secondary" type="submit" disabled={saving}>{saving ? 'Menyimpan…' : 'Simpan Draft'}</Button><Button type="button" disabled={saving} onClick={() => void persist(true)}>Simpan &amp; Publish</Button></div>
-      </form>
+      <div className="tryout-form">
+        {step === 'details' && <section className="tryout-step-content">
+          <Input label="Nama tryout" id="tryout-title" value={form.title} onChange={(event) => setForm((v) => ({ ...v, title: event.target.value }))} placeholder="Contoh: Try Out Matematika Bab 1" />
+          <Textarea label="Deskripsi (opsional)" id="tryout-description" value={form.description} onChange={(event) => setForm((v) => ({ ...v, description: event.target.value }))} rows={2} placeholder="Keterangan singkat untuk siswa" />
+          <div className="tryout-fields-row"><div className="field"><label htmlFor="tryout-subject">Mata pelajaran</label><select id="tryout-subject" value={form.subject_id} onChange={(event) => { const subjectId = event.target.value; setForm((v) => ({ ...v, subject_id: subjectId })); setSelected((current) => current.filter((id) => String(questionMap.get(id)?.subject_id) === subjectId)); }}><option value="">Pilih mata pelajaran</option>{subjects.map((subject) => <option value={subject.id} key={subject.id}>{subject.name}</option>)}</select></div><Input label="Durasi (menit)" id="tryout-duration" type="number" min="1" step="1" value={form.duration} onChange={(event) => setForm((v) => ({ ...v, duration: event.target.value }))} /></div>
+          <section className="tryout-schedule"><div><h3>Jadwal</h3><p>Opsional untuk draft. Wajib dilengkapi sebelum publish.</p></div><div className="tryout-fields-row"><Input label="Mulai" id="tryout-start" type="datetime-local" value={form.start_at} onChange={(event) => setForm((v) => ({ ...v, start_at: event.target.value }))} /><Input label="Selesai" id="tryout-end" type="datetime-local" value={form.end_at} onChange={(event) => setForm((v) => ({ ...v, end_at: event.target.value }))} /></div></section>
+        </section>}
+
+        {step === 'questions' && <section className="tryout-step-content">
+          <section className="tryout-question-picker"><div className="tryout-section-title"><div><h3>Pilih soal</h3><p>{selected.length} soal dipilih</p></div><Badge tone="primary">{questionsForSubject.length} cocok</Badge></div>
+            <label className="question-search tryout-question-search" htmlFor="tryout-question-search"><Icon name="search" size={17} /><input id="tryout-question-search" type="search" value={questionSearch} onChange={(event) => setQuestionSearch(event.target.value)} placeholder="Cari soal…" /></label>
+            {!form.subject_id ? <p className="tryout-no-questions">Pilih mata pelajaran di langkah sebelumnya.</p> : questionsForSubject.length === 0 && !questionSearch.trim() ? <p className="tryout-no-questions">Belum ada soal untuk mata pelajaran ini. <a href="/guru/bank-soal">Tambahkan soal di Bank Soal</a>.</p> : questionsForSubject.length === 0 ? <p className="tryout-no-questions">Soal tidak ditemukan. Coba kata pencarian lain.</p> : <div className="tryout-question-options">{questionsForSubject.map((question) => {
+              const checked = selected.includes(question.id);
+              return <label className={`tryout-question-choice${checked ? ' is-selected' : ''}`} key={question.id}><input type="checkbox" checked={checked} onChange={() => setSelected((current) => checked ? current.filter((id) => id !== question.id) : [...current, question.id])} /><span className="tryout-question-copy"><strong>{question.question}</strong><small>{subjectMap.get(question.subject_id) ?? 'Mata pelajaran'} · Bobot {question.weight}</small></span></label>;
+            })}</div>}
+          </section>
+          {selected.length > 0 && <section className="tryout-selected"><h3>Urutan soal</h3><ol>{selected.map((id, index) => { const question = questionMap.get(id); return <li key={`${id}-${index}`}><span>{question?.question ?? 'Soal tidak tersedia'}</span><div><Button variant="ghost" className="tryout-order-button" type="button" aria-label="Naikkan urutan" disabled={index === 0} onClick={() => moveQuestion(index, -1)}>↑</Button><Button variant="ghost" className="tryout-order-button" type="button" aria-label="Turunkan urutan" disabled={index === selected.length - 1} onClick={() => moveQuestion(index, 1)}>↓</Button><Button variant="ghost" className="tryout-order-button" type="button" aria-label="Keluarkan soal dari paket" onClick={() => setSelected((current) => current.filter((questionId) => questionId !== id))}>×</Button></div></li>; })}</ol></section>}
+        </section>}
+
+        {step === 'review' && <section className="tryout-review">
+          <h3>Periksa paket sebelum publish</h3>
+          <dl><div><dt>Nama</dt><dd>{form.title}</dd></div><div><dt>Mata pelajaran</dt><dd>{subjectMap.get(Number(form.subject_id))}</dd></div><div><dt>Durasi</dt><dd>{form.duration} menit</dd></div><div><dt>Jadwal</dt><dd>{form.start_at && form.end_at ? `${new Date(form.start_at).toLocaleString('id-ID')} – ${new Date(form.end_at).toLocaleString('id-ID')}` : 'Belum diatur'}</dd></div><div><dt>Soal</dt><dd>{selected.length}</dd></div></dl>
+          {form.description && <p>{form.description}</p>}
+          <ol className="tryout-review-questions">{selected.map((id) => <li key={id}>{questionMap.get(id)?.question ?? 'Soal tidak tersedia'}</li>)}</ol>
+        </section>}
+
+        <div className="tryout-form-actions">
+          <Button variant="secondary" type="button" onClick={() => setOpen(false)} disabled={saving}>Batal</Button>
+          {step !== 'details' && <Button variant="secondary" type="button" onClick={() => { setFormError(''); setStep(step === 'review' ? 'questions' : 'details'); }} disabled={saving}>Kembali</Button>}
+          <Button variant="secondary" type="button" onClick={() => void persist(false)} disabled={saving}>{saving ? 'Menyimpan…' : editing ? 'Simpan Perubahan' : 'Simpan Draft'}</Button>
+          {step === 'details' && <Button type="button" onClick={goToQuestions} disabled={saving}>Pilih soal <Icon name="arrow" size={15} /></Button>}
+          {step === 'questions' && <Button type="button" onClick={goToReview} disabled={saving}>Periksa paket <Icon name="arrow" size={15} /></Button>}
+          {step === 'review' && <Button type="button" onClick={() => void persist(true)} disabled={saving}>{saving ? 'Memublikasikan…' : editing?.status === 'published' ? 'Simpan &amp; perbarui' : 'Publish paket'}</Button>}
+        </div>
+      </div>
     </Modal>}
   </DashboardLayout>;
 }

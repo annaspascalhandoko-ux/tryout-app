@@ -309,6 +309,11 @@ a { color: inherit; }
 .answer-fields-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px 12px; }
 .question-form-row { display: grid; grid-template-columns: 1fr 1fr; align-items: start; gap: 12px; }
 .question-form .modal-actions { flex: 0 0 auto; margin-top: 3px; }
+.question-advanced-settings { border-top: 1px solid #edf0f4; padding-top: 12px; }
+.question-advanced-settings summary { display: flex; justify-content: space-between; gap: 10px; color: #4e596c; font-size: .78rem; font-weight: 650; cursor: pointer; }
+.question-advanced-settings summary span { color: #8992a1; font-size: .7rem; font-weight: 500; }
+.question-advanced-settings p { margin: 8px 0 12px; color: var(--muted); font-size: .72rem; }
+.question-advanced-settings .field { max-width: 210px; }
 .question-bank-page > .feedback a { color: #5144d1; font-weight: 700; }
 .question-skeleton { display: flex; min-height: 145px; flex-direction: column; gap: 13px; padding: 18px; }
 
@@ -326,6 +331,24 @@ a { color: inherit; }
 .tryout-skeleton { display: flex; min-height: 110px; flex-direction: column; gap: 14px; padding: 19px; }
 .tryout-form { display: flex; max-height: calc(92vh - 90px); flex-direction: column; gap: 14px; overflow-y: auto; padding: 7px 23px 22px; }
 .tryout-form-message { padding: 0 23px; }
+.tryout-progress { display: flex; gap: 0; margin: 0; border-bottom: 1px solid #edf0f4; padding: 13px 23px; list-style: none; }
+.tryout-progress li { display: flex; flex: 1; align-items: center; gap: 7px; color: #929aaa; font-size: .7rem; font-weight: 600; }
+.tryout-progress li:not(:last-child)::after { height: 1px; flex: 1; margin: 0 9px; background: #e8eaf0; content: ''; }
+.tryout-progress li span { display: grid; width: 22px; height: 22px; flex: 0 0 auto; place-items: center; border: 1px solid #e1e4eb; border-radius: 50%; color: #7d8797; }
+.tryout-progress li.is-current { color: #594bd4; }
+.tryout-progress li.is-current span { border-color: #d8d3ff; color: #594bd4; background: #f0efff; }
+.tryout-step-content { display: flex; flex-direction: column; gap: 14px; }
+.tryout-schedule { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid #edf0f4; padding-top: 12px; }
+.tryout-schedule h3 { margin: 0; font-size: .8rem; }
+.tryout-schedule p { margin: 3px 0 0; color: var(--muted); font-size: .7rem; }
+.tryout-question-search { flex: none; }
+.tryout-review h3 { margin: 0 0 12px; font-size: .9rem; }
+.tryout-review dl { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0; }
+.tryout-review dl > div { min-width: 0; border: 1px solid #edf0f4; border-radius: 8px; padding: 10px; }
+.tryout-review dt { color: #828c9c; font-size: .67rem; }
+.tryout-review dd { margin: 4px 0 0; color: #344052; font-size: .76rem; font-weight: 650; overflow-wrap: anywhere; }
+.tryout-review > p { color: var(--muted); font-size: .75rem; }
+.tryout-review-questions { display: flex; flex-direction: column; gap: 7px; max-height: 190px; overflow-y: auto; margin: 14px 0 0; padding-left: 21px; color: #596579; font-size: .73rem; }
 .tryout-fields-row { display: grid; grid-template-columns: 1fr 1fr; align-items: start; gap: 12px; }
 .tryout-question-picker, .tryout-selected { display: flex; flex-direction: column; gap: 11px; }
 .tryout-section-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -427,7 +450,12 @@ a { color: inherit; }
   .tryout-form { max-height: calc(93vh - 78px); padding: 7px 18px 24px; }
   .tryout-form-message { padding: 0 18px; }
   .tryout-form-actions { flex-wrap: wrap; }
-  .tryout-form-actions .button { flex: 1 1 30%; }
+  .tryout-form-actions .button { flex: 1 1 40%; }
+  .tryout-progress { padding-right: 18px; padding-left: 18px; }
+  .tryout-progress li { font-size: .64rem; }
+  .setup-step-card { grid-template-columns: 34px minmax(0, 1fr); gap: 11px; padding: 14px; }
+  .setup-step-card .setup-step-link { grid-column: 2; }
+  .tryout-review dl { grid-template-columns: 1fr; }
   .modal-backdrop { align-items: end; padding: 0; }
   .modal { width: 100%; max-height: 93vh; border-radius: 17px 17px 0 0; }
   .modal-header { padding: 16px 18px; }
@@ -438,3 +466,4 @@ a { color: inherit; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+

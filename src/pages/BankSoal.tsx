@@ -112,7 +112,7 @@ export default function BankSoal() {
   }, []);
 
   const openAddForm = () => {
-    setForm({ ...emptyForm, options: { ...emptyOptions } });
+    setForm({ ...emptyForm, subject_id: subjects.length === 1 ? String(subjects[0].id) : '', options: { ...emptyOptions } });
     setEditingQuestion(null);
     setFormError('');
     setNotice('');
@@ -145,7 +145,7 @@ export default function BankSoal() {
     const question = form.question.trim();
     const options = Object.fromEntries(ANSWER_KEYS.map((key) => [key, form.options[key].trim()])) as QuestionOptions;
     const subjectId = Number(form.subject_id);
-    const weight = Number(form.weight);
+    const weight = form.weight.trim() ? Number(form.weight) : 1;
 
     if (!user?.id) {
       setFormError('Sesi Guru tidak ditemukan. Silakan masuk kembali.');
@@ -268,7 +268,8 @@ export default function BankSoal() {
         <div className="field"><label htmlFor="question-subject">Mata pelajaran</label><select id="question-subject" value={form.subject_id} onChange={(event) => setForm((current) => ({ ...current, subject_id: event.target.value }))} required><option value="" disabled>Pilih mata pelajaran</option>{subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.name}</option>)}</select></div>
         <Textarea label="Pertanyaan" id="question-text" value={form.question} onChange={(event) => setForm((current) => ({ ...current, question: event.target.value }))} placeholder="Tuliskan pertanyaan…" rows={4} required />
         <fieldset className="answer-fields"><legend>Pilihan jawaban</legend><div className="answer-fields-grid">{ANSWER_KEYS.map((key) => <Input key={key} label={`Pilihan ${key}`} id={`question-option-${key}`} type="text" value={form.options[key]} onChange={(event) => updateOption(key, event.target.value)} placeholder={`Tulis pilihan ${key}`} required />)}</div></fieldset>
-        <div className="question-form-row"><div className="field"><label htmlFor="question-correct-key">Jawaban benar</label><select id="question-correct-key" value={form.correct_key} onChange={(event) => setForm((current) => ({ ...current, correct_key: event.target.value as AnswerKey | '' }))} required><option value="" disabled>Pilih kunci jawaban</option>{ANSWER_KEYS.map((key) => <option value={key} key={key}>{key}</option>)}</select></div><Input label="Bobot" id="question-weight" type="number" inputMode="decimal" step="any" value={form.weight} onChange={(event) => setForm((current) => ({ ...current, weight: event.target.value }))} required /></div>
+        <div className="field"><label htmlFor="question-correct-key">Jawaban benar</label><select id="question-correct-key" value={form.correct_key} onChange={(event) => setForm((current) => ({ ...current, correct_key: event.target.value as AnswerKey | '' }))} required><option value="" disabled>Pilih kunci jawaban</option>{ANSWER_KEYS.map((key) => <option value={key} key={key}>{key}</option>)}</select></div>
+        <details className="question-advanced-settings"><summary>Atur bobot nilai <span>Opsional · bawaan 1</span></summary><p>Bobot mengatur nilai soal ini dibanding soal lain.</p><Input label="Bobot nilai" id="question-weight" type="number" inputMode="decimal" min="0.01" step="any" value={form.weight} onChange={(event) => setForm((current) => ({ ...current, weight: event.target.value }))} /></details>
         <div className="modal-actions"><Button variant="secondary" type="button" onClick={resetForm}>Batal</Button><Button type="submit" disabled={saving}>{saving ? 'Menyimpan…' : editingQuestion ? 'Simpan Perubahan' : 'Tambah Soal'}</Button></div>
       </form>
     </Modal>}
