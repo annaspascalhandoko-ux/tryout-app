@@ -3,6 +3,16 @@
 .exam-eyebrow { color: #7468df; font-size: .65rem; font-weight: 800; letter-spacing: .1em; }
 .exam-topline h2 { margin: 4px 0 0; color: #20293a; font-family: Manrope, sans-serif; font-size: 1.5rem; letter-spacing: -.035em; }
 .exam-progress-copy { color: #687487; font-size: .8rem; font-weight: 650; }
+.exam-session-actions { display: flex; align-items: center; gap: 14px; }
+.exam-countdown { display: flex; min-width: 112px; flex-direction: column; align-items: flex-end; border: 1px solid #e5e9f0; border-radius: 10px; padding: 7px 11px; color: #687487; background: #fff; }
+.exam-countdown span { font-size: .65rem; }
+.exam-countdown strong { color: #273247; font-variant-numeric: tabular-nums; font-size: 1rem; letter-spacing: .04em; }
+.exam-countdown.is-urgent { border-color: #f1c5bc; background: #fff6f3; }
+.exam-countdown.is-urgent strong { color: #b94734; }
+.exam-complete-card { display: flex; min-height: 260px; flex-direction: column; align-items: center; justify-content: center; gap: 8px; margin-top: 20px; padding: 30px; text-align: center; }
+.exam-complete-icon { display: grid; width: 44px; height: 44px; place-items: center; border-radius: 50%; color: #18754f; background: #e9f8f0; font-size: 1.2rem; font-weight: 800; }
+.exam-complete-card h2 { margin: 8px 0 0; color: #263247; font-size: 1.15rem; }
+.exam-complete-card p { max-width: 440px; margin: 0 0 8px; color: #687487; font-size: .82rem; line-height: 1.6; }
 .exam-question-card { padding: 25px; }
 .exam-question-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid #edf0f4; padding-bottom: 15px; }
 .exam-question-number { color: #273247; font-size: .86rem; font-weight: 750; }
@@ -31,7 +41,10 @@
 .exam-legend-dot { width: 9px; height: 9px; margin-left: 8px; border: 1px solid #d9dfe8; border-radius: 3px; background: #fff; }
 .exam-legend-dot.is-answered { border-color: #a5dbc3; background: #edf9f3; }
 @media (max-width: 680px) {
-  .exam-topline { align-items: flex-start; flex-direction: column; gap: 8px; }
+  .exam-topline { align-items: stretch; flex-direction: column; gap: 12px; }
+  .exam-session-actions { justify-content: space-between; }
+  .exam-session-actions .button { flex: 1; justify-content: center; }
+  .exam-countdown { align-items: flex-start; }
   .exam-question-card { padding: 18px; }
   .exam-question-navigation { flex-wrap: wrap; }
   .exam-question-navigation > span { order: -1; width: 100%; text-align: center; }
