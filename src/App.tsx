@@ -6,6 +6,7 @@ import Login from './pages/Login';
 import Register from './pages/Register';
 import GuruDashboard from './pages/GuruDashboard';
 import BankSoal from './pages/BankSoal';
+import PaketTryOut from './pages/PaketTryOut';
 import SiswaDashboard from './pages/SiswaDashboard';
 import './index.css';
 
@@ -38,6 +39,14 @@ export default function App() {
             element={
               <ProtectedRoute allowedRole="guru">
                 <BankSoal />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/guru/paket-tryout"
+            element={
+              <ProtectedRoute allowedRole="guru">
+                <PaketTryOut />
               </ProtectedRoute>
             }
           />

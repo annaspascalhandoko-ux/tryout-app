@@ -8,7 +8,7 @@ type NavItem = { label: string; icon: IconName; href?: string; available?: boole
 const guruNav: NavItem[] = [
   { label: 'Dashboard', icon: 'grid', href: '/guru', available: true },
   { label: 'Bank Soal', icon: 'book', href: '/guru/bank-soal', available: true },
-  { label: 'Tryout', icon: 'clipboard', badge: 'Segera hadir' },
+  { label: 'Paket Try Out', icon: 'clipboard', href: '/guru/paket-tryout', available: true },
   { label: 'Mata Pelajaran', icon: 'book', href: '/guru#subjects', available: true },
   { label: 'Peserta', icon: 'users', badge: 'Segera hadir' },
   { label: 'Settings', icon: 'settings', badge: 'Segera hadir' },
