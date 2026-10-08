@@ -1,0 +1,21 @@
+.student-tryout-page { max-width: 980px; }
+.student-tryout-card { padding: 21px; }
+.student-tryout-footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 15px; border-top: 1px solid #f0f1f5; padding-top: 13px; color: #788396; font-size: .72rem; }
+.student-tryout-footer .button { min-height: 36px; gap: 8px; }
+.student-back-link { width: fit-content; color: #6254d8; font-size: .78rem; font-weight: 650; text-decoration: none; }
+.student-back-link:hover { text-decoration: underline; }
+.student-tryout-detail { display: flex; max-width: 720px; flex-direction: column; align-items: flex-start; gap: 13px; padding: 26px; }
+.student-tryout-detail h2 { margin: 4px 0 0; color: #20293a; font-family: Manrope, sans-serif; font-size: 1.55rem; letter-spacing: -.035em; }
+.student-tryout-detail .tryout-description { font-size: .85rem; }
+.student-detail-facts { display: grid; width: 100%; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 6px; }
+.student-detail-facts > div { display: flex; flex-direction: column; gap: 5px; border: 1px solid #edf0f4; border-radius: 10px; padding: 14px; }
+.student-detail-facts span, .student-period strong { color: #788396; font-size: .72rem; }
+.student-detail-facts strong { color: #283346; font-size: .95rem; }
+.student-period { display: flex; width: 100%; flex-direction: column; gap: 6px; border-top: 1px solid #edf0f4; padding: 14px 0 2px; }
+.student-period span { color: #344052; font-size: .82rem; }
+@media (max-width: 680px) {
+  .student-tryout-footer { align-items: stretch; flex-direction: column; }
+  .student-tryout-footer .button { justify-content: center; }
+  .student-tryout-card { padding: 15px; }
+  .student-tryout-detail { padding: 19px; }
+}

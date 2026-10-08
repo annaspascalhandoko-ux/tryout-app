@@ -8,6 +8,9 @@ import GuruDashboard from './pages/GuruDashboard';
 import BankSoal from './pages/BankSoal';
 import PaketTryOut from './pages/PaketTryOut';
 import SiswaDashboard from './pages/SiswaDashboard';
+import SiswaTryout from './pages/SiswaTryout';
+import SiswaTryoutDetail from './pages/SiswaTryoutDetail';
+import SiswaExamSession from './pages/SiswaExamSession';
 import './index.css';
 
 function RoleRedirectHelper() {
@@ -58,6 +61,9 @@ export default function App() {
               </ProtectedRoute>
             } 
           />
+          <Route path="/siswa/tryout" element={<ProtectedRoute allowedRole="siswa"><SiswaTryout /></ProtectedRoute>} />
+          <Route path="/siswa/tryout/:id" element={<ProtectedRoute allowedRole="siswa"><SiswaTryoutDetail /></ProtectedRoute>} />
+          <Route path="/siswa/session/:id" element={<ProtectedRoute allowedRole="siswa"><SiswaExamSession /></ProtectedRoute>} />
 
           {/* Root redirect */}
           <Route 
