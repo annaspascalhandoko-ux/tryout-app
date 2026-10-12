@@ -1,0 +1,155 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { DashboardLayout } from '../components/DashboardLayout';
+import { Badge, Card, EmptyState, Feedback, LoadingState } from '../components/ui';
+import { useAuth } from '../contexts/AuthContext';
+import { supabase } from '../lib/supabase';
+import './GuruStatistics.css';
+
+type TryoutStatistics = {
+  tryout_id: number;
+  title: string;
+  subject_name: string | null;
+  duration: number;
+  tryout_status: string;
+  completed_count: number;
+  graded_count: number;
+  pending_grade_count: number;
+  average_score: number | null;
+  highest_score: number | null;
+  lowest_score: number | null;
+  manual_submit_count: number;
+  auto_submit_count: number;
+};
+type StudentResult = {
+  student_name: string;
+  score: number | null;
+  is_graded: boolean;
+  status: 'submitted' | 'auto_submitted';
+  started_at: string;
+  submitted_at: string | null;
+  duration: string | null;
+};
+type QuestionStatistics = {
+  question_order: number;
+  question_text: string;
+  graded_session_count: number;
+  correct_count: number;
+  wrong_count: number;
+  unanswered_count: number;
+  success_percentage: number | null;
+};
+
+const dateTime = (value: string | null) => value ? new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : '—';
+const scoreText = (value: number | null) => value === null ? '—' : new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 }).format(Number(value));
+const durationText = (value: string | null) => {
+  if (!value) return '—';
+  const match = value.match(/^(?:(\d+) days? )?(\d+):(\d{2}):(\d{2})(?:\.(\d+))?$/);
+  if (!match) return value;
+  const seconds = Number(match[1] ?? 0) * 86400 + Number(match[2]) * 3600 + Number(match[3]) * 60 + Number(match[4]);
+  if (seconds >= 3600) return `${Math.floor(seconds / 3600)} jam ${Math.floor((seconds % 3600) / 60)} menit`;
+  if (seconds >= 60) return `${Math.floor(seconds / 60)} menit`;
+  return `${seconds} detik`;
+};
+const logDatabaseError = (context: string, error: { code?: string; message: string; details?: string; hint?: string }) => {
+  if (import.meta.env.DEV) console.error(`[${context}]`, { code: error.code, message: error.message, details: error.details, hint: error.hint });
+};
+
+export default function GuruStatistics() {
+  const { profile } = useAuth();
+  const { tryoutId } = useParams();
+  const navigate = useNavigate();
+  const [statistics, setStatistics] = useState<TryoutStatistics[]>([]);
+  const [results, setResults] = useState<StudentResult[]>([]);
+  const [questions, setQuestions] = useState<QuestionStatistics[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [detailError, setDetailError] = useState('');
+
+  const loadStatistics = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    const { data, error: rpcError } = await supabase.rpc('get_guru_tryout_statistics');
+    if (rpcError) {
+      logDatabaseError('GuruStatistics.overview', rpcError);
+      setStatistics([]);
+      setError('Statistik tryout belum dapat dimuat. Coba lagi.');
+    } else {
+      setStatistics((data ?? []) as TryoutStatistics[]);
+    }
+    setLoading(false);
+  }, []);
+
+  const loadDetail = useCallback(async (id: number) => {
+    setDetailLoading(true);
+    setDetailError('');
+    const [resultsResponse, questionsResponse] = await Promise.all([
+      supabase.rpc('get_guru_tryout_results', { p_tryout_id: id }),
+      supabase.rpc('get_guru_tryout_question_statistics', { p_tryout_id: id }),
+    ]);
+    if (resultsResponse.error || questionsResponse.error) {
+      if (resultsResponse.error) logDatabaseError('GuruStatistics.results', resultsResponse.error);
+      if (questionsResponse.error) logDatabaseError('GuruStatistics.questions', questionsResponse.error);
+      setResults([]);
+      setQuestions([]);
+      setDetailError('Detail statistik tidak tersedia atau tryout ini bukan milik akun Guru ini.');
+    } else {
+      setResults((resultsResponse.data ?? []) as StudentResult[]);
+      setQuestions((questionsResponse.data ?? []) as QuestionStatistics[]);
+    }
+    setDetailLoading(false);
+  }, []);
+
+  useEffect(() => { void loadStatistics(); }, [loadStatistics]);
+
+  const selectedId = tryoutId && /^\d+$/.test(tryoutId) ? Number(tryoutId) : null;
+  const selected = useMemo(() => statistics.find((item) => item.tryout_id === selectedId) ?? null, [selectedId, statistics]);
+
+  useEffect(() => {
+    setResults([]);
+    setQuestions([]);
+    setDetailError('');
+    if (selectedId !== null) void loadDetail(selectedId);
+    else setDetailLoading(false);
+  }, [loadDetail, selectedId]);
+
+  const handleLogout = async () => { await supabase.auth.signOut(); navigate('/login'); };
+
+  return <DashboardLayout role="guru" name={profile?.nama} title="Statistik Tryout" onLogout={() => void handleLogout()}>
+    <div className="dashboard-page guru-statistics-page">
+      <div className="guru-statistics-heading"><div><span className="eyebrow">HASIL PESERTA</span><h2>{selected ? selected.title : 'Statistik tryout'}</h2><p>{selected ? `${selected.subject_name || 'Mata pelajaran'} · ${selected.duration} menit` : 'Pantau penyelesaian dan nilai dari paket tryout milikmu.'}</p></div>{selected && <Link className="button button-secondary" to="/guru/statistik">← Semua tryout</Link>}</div>
+
+      {error && <Feedback>{error} <button type="button" onClick={() => void loadStatistics()}>Coba lagi</button></Feedback>}
+      {loading ? <LoadingState label="Memuat statistik…" /> : !selectedId ? statistics.length === 0 ? <Card><EmptyState icon="clipboard" title="Belum ada paket tryout" description="Paket tryout yang kamu buat akan tampil di sini." action={<Link className="button button-primary" to="/guru/paket-tryout">Buka Paket Try Out</Link>} /></Card> : <>
+        <div className="guru-statistics-list">{statistics.map((item) => <Card className="guru-statistics-package" key={item.tryout_id}>
+          <div className="guru-statistics-package-copy"><Badge tone={item.tryout_status === 'published' ? 'success' : 'neutral'}>{item.tryout_status === 'published' ? 'Published' : item.tryout_status}</Badge><h3>{item.title}</h3><p>{item.subject_name || 'Mata pelajaran'} · {item.duration} menit</p></div>
+          <div className="guru-statistics-package-metric"><strong>{item.completed_count}</strong><span>peserta selesai</span></div>
+          <div className="guru-statistics-package-metric"><strong>{item.graded_count ? scoreText(item.average_score) : '—'}</strong><span>rata-rata nilai</span></div>
+          <Link className="button button-secondary" to={`/guru/statistik/${item.tryout_id}`}>Lihat statistik</Link>
+        </Card>)}</div>
+      </> : detailLoading ? <LoadingState label="Memuat hasil peserta…" /> : detailError ? <Card><EmptyState icon="check" title="Statistik tidak tersedia" description={detailError} action={<Link className="button button-secondary" to="/guru/statistik">Kembali ke statistik</Link>} /></Card> : !selected ? <Card><EmptyState icon="clipboard" title="Tryout tidak ditemukan" description="Tryout tidak tersedia atau bukan milik akun Guru ini." action={<Link className="button button-secondary" to="/guru/statistik">Kembali ke statistik</Link>} /></Card> : <>
+        <div className="guru-statistics-summary">
+          <Card><span>Peserta selesai</span><strong>{selected.completed_count}</strong><small>{selected.pending_grade_count ? `${selected.pending_grade_count} menunggu penilaian` : 'Semua hasil sudah dinilai'}</small></Card>
+          <Card><span>Rata-rata nilai</span><strong>{scoreText(selected.average_score)}</strong><small>{selected.graded_count} hasil dinilai</small></Card>
+          <Card><span>Nilai tertinggi</span><strong>{scoreText(selected.highest_score)}</strong><small>Session yang sudah dinilai</small></Card>
+          <Card><span>Nilai terendah</span><strong>{scoreText(selected.lowest_score)}</strong><small>Session yang sudah dinilai</small></Card>
+          <Card><span>Submit manual</span><strong>{selected.manual_submit_count}</strong><small>Status submitted</small></Card>
+          <Card><span>Auto-submit</span><strong>{selected.auto_submit_count}</strong><small>Status auto_submitted</small></Card>
+        </div>
+
+        <section className="guru-statistics-section"><div className="section-heading"><div><span className="eyebrow">PESERTA</span><h2>Hasil pengerjaan</h2><p>Session yang sudah dikumpulkan untuk tryout ini.</p></div></div>
+          {results.length === 0 ? <Card><EmptyState icon="users" title="Belum ada peserta selesai" description="Hasil peserta akan muncul setelah tryout dikumpulkan." /></Card> : <Card className="guru-results-table-wrap"><table className="guru-results-table"><thead><tr><th>Peserta</th><th>Nilai</th><th>Status</th><th>Mulai</th><th>Selesai</th><th>Durasi</th></tr></thead><tbody>{results.map((result, index) => <tr key={`${result.student_name}-${result.started_at}-${index}`}><td>{result.student_name}</td><td>{result.is_graded ? scoreText(result.score) : <span className="guru-pending-score">Menunggu penilaian</span>}</td><td><Badge tone={result.status === 'auto_submitted' ? 'warning' : 'success'}>{result.status === 'auto_submitted' ? 'Auto-submit' : 'Manual'}</Badge></td><td>{dateTime(result.started_at)}</td><td>{dateTime(result.submitted_at)}</td><td>{durationText(result.duration)}</td></tr>)}</tbody></table></Card>}
+        </section>
+
+        <section className="guru-statistics-section"><div className="section-heading"><div><span className="eyebrow">ANALISIS SOAL</span><h2>Statistik per soal</h2><p>Persentase benar dihitung dari session yang sudah dinilai.</p></div></div>
+          {questions.length === 0 ? <Card><EmptyState icon="book" title="Belum ada data soal" description="Statistik soal tersedia setelah ada hasil yang dinilai." /></Card> : <div className="guru-question-statistics-list">{questions.map((question) => <Card className="guru-question-stat-card" key={question.question_order}>
+            <div className="guru-question-stat-heading"><Badge tone="primary">Soal {question.question_order}</Badge><span>{question.graded_session_count} hasil dinilai</span></div><p>{question.question_text}</p>
+            <div className="guru-question-stat-counts"><span><strong>{question.correct_count}</strong> benar</span><span><strong>{question.wrong_count}</strong> salah</span><span><strong>{question.unanswered_count}</strong> kosong</span><strong className="guru-success-rate">{question.success_percentage === null ? '—' : `${scoreText(question.success_percentage)}%`}</strong></div>
+            <div className="guru-success-track" role="img" aria-label={`Keberhasilan ${question.success_percentage ?? 0} persen`}><span style={{ width: `${Math.max(0, Math.min(100, Number(question.success_percentage ?? 0)))}%` }} /></div>
+          </Card>)}</div>}
+        </section>
+      </>}
+    </div>
+  </DashboardLayout>;
+}

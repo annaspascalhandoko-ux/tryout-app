@@ -5,6 +5,7 @@ import ProtectedRoute from './components/ProtectedRoute';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import GuruDashboard from './pages/GuruDashboard';
+import GuruStatistics from './pages/GuruStatistics';
 import BankSoal from './pages/BankSoal';
 import PaketTryOut from './pages/PaketTryOut';
 import SiswaDashboard from './pages/SiswaDashboard';
@@ -55,6 +56,8 @@ export default function App() {
               </ProtectedRoute>
             }
           />
+          <Route path="/guru/statistik" element={<ProtectedRoute allowedRole="guru"><GuruStatistics /></ProtectedRoute>} />
+          <Route path="/guru/statistik/:tryoutId" element={<ProtectedRoute allowedRole="guru"><GuruStatistics /></ProtectedRoute>} />
           <Route 
             path="/siswa" 
             element={

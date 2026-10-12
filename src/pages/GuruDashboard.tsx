@@ -139,7 +139,7 @@ export default function GuruDashboard() {
         </section>
 
         <div className="section-heading activity-heading"><div><span className="eyebrow">MULAI DI SINI</span><h2>Langkah berikutnya</h2></div></div>
-        <Card className="next-step-card"><div className="next-step-icon"><Icon name="sparkle" size={20} /></div><div className="next-step-copy"><strong>Bangun fondasi materi</strong><p>Tambahkan mata pelajaran agar materi ujian dan tryout nantinya lebih mudah diatur.</p></div><Link className="inline-link" to="/guru#subjects">Buka mata pelajaran <Icon name="arrow" size={15} /></Link></Card>
+          <Card className="next-step-card"><div className="next-step-icon"><Icon name="sparkle" size={20} /></div><div className="next-step-copy"><strong>Bangun fondasi materi</strong><p>Tambahkan mata pelajaran agar materi ujian dan tryout nantinya lebih mudah diatur.</p></div><div className="next-step-links"><Link className="inline-link" to="/guru#subjects">Buka mata pelajaran <Icon name="arrow" size={15} /></Link><Link className="inline-link" to="/guru/statistik">Lihat statistik tryout <Icon name="arrow" size={15} /></Link></div></Card>
       </>}
 
       <section id="subjects" className={`subjects-section${isSubjectsPage ? ' subjects-page-mode' : ''}`}>

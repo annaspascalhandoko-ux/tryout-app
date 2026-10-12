@@ -9,6 +9,7 @@ const guruNav: NavItem[] = [
   { label: 'Dashboard', icon: 'grid', href: '/guru', available: true },
   { label: 'Bank Soal', icon: 'book', href: '/guru/bank-soal', available: true },
   { label: 'Paket Try Out', icon: 'clipboard', href: '/guru/paket-tryout', available: true },
+  { label: 'Statistik', icon: 'check', href: '/guru/statistik', available: true },
   { label: 'Mata Pelajaran', icon: 'book', href: '/guru#subjects', available: true },
   { label: 'Peserta', icon: 'users', badge: 'Segera hadir' },
   { label: 'Settings', icon: 'settings', badge: 'Segera hadir' },
@@ -42,6 +43,8 @@ export function DashboardLayout({ role, name, title, onLogout, children }: { rol
               ? location.pathname === '/guru' && location.hash === '#subjects'
               : item.href === '/guru/bank-soal'
                 ? location.pathname === '/guru/bank-soal'
+              : item.href === '/guru/statistik'
+                ? location.pathname.startsWith('/guru/statistik')
               : item.href === '/siswa/tryout'
                 ? location.pathname.startsWith('/siswa/tryout')
               : item.href === '/siswa/hasil'
