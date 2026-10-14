@@ -37,6 +37,7 @@ export default function GuruParticipants() {
   const [activities, setActivities] = useState<ParticipantActivity[]>([]);
   const [tryoutCount, setTryoutCount] = useState(0);
   const [search, setSearch] = useState('');
+  const [selectedTryout, setSelectedTryout] = useState('all');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -77,14 +78,21 @@ export default function GuruParticipants() {
 
   useEffect(() => { void load(); }, [load]);
 
+  const availableTryouts = useMemo(() => {
+    const tryouts = new Map(activities.map((activity) => [activity.tryout_id, activity.tryout_title]));
+    return Array.from(tryouts, ([id, title]) => ({ id, title })).sort((a, b) => a.title.localeCompare(b.title, 'id'));
+  }, [activities]);
+
   const filteredActivities = useMemo(() => {
     const query = search.trim().toLocaleLowerCase('id');
-    if (!query) return activities;
-    return activities.filter((activity) =>
-      activity.student_name.toLocaleLowerCase('id').includes(query)
-      || activity.tryout_title.toLocaleLowerCase('id').includes(query),
-    );
-  }, [activities, search]);
+    return activities.filter((activity) => {
+      const matchesTryout = selectedTryout === 'all' || String(activity.tryout_id) === selectedTryout;
+      const matchesSearch = !query
+        || activity.student_name.toLocaleLowerCase('id').includes(query)
+        || activity.tryout_title.toLocaleLowerCase('id').includes(query);
+      return matchesTryout && matchesSearch;
+    });
+  }, [activities, search, selectedTryout]);
 
   const exportCsv = () => {
     const rows = [
@@ -124,7 +132,7 @@ export default function GuruParticipants() {
       {loading ? <LoadingState label="Memuat peserta…" /> : error ? null : activities.length === 0
         ? <Card><EmptyState icon="users" title={tryoutCount === 0 ? 'Belum ada paket tryout' : 'Belum ada peserta selesai'} description={tryoutCount === 0 ? 'Buat dan publikasikan paket tryout agar peserta dapat mulai mengerjakan.' : 'Hasil peserta akan muncul setelah mereka mengumpulkan tryout.'} /></Card>
         : <section className="guru-participants-section">
-          <div className="guru-participants-toolbar"><div><h3>Riwayat penyelesaian</h3><p>Satu siswa dapat muncul beberapa kali jika menyelesaikan beberapa paket.</p></div><div className="guru-participants-controls"><Input label="Cari peserta atau tryout" id="participant-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Ketik nama atau judul tryout" /><Button type="button" variant="secondary" onClick={exportCsv} disabled={filteredActivities.length === 0}>Unduh CSV</Button></div></div>
+          <div className="guru-participants-toolbar"><div><h3>Riwayat penyelesaian</h3><p>Satu siswa dapat muncul beberapa kali jika menyelesaikan beberapa paket.</p></div><div className="guru-participants-controls"><Input label="Cari peserta atau tryout" id="participant-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Ketik nama atau judul tryout" /><div className="field guru-participants-filter"><label htmlFor="participant-tryout-filter">Paket tryout</label><select id="participant-tryout-filter" value={selectedTryout} onChange={(event) => setSelectedTryout(event.target.value)}><option value="all">Semua paket</option>{availableTryouts.map((tryout) => <option key={tryout.id} value={tryout.id}>{tryout.title}</option>)}</select></div><Button type="button" variant="secondary" onClick={exportCsv} disabled={filteredActivities.length === 0}>Unduh CSV</Button></div></div>
           {filteredActivities.length === 0 ? <Card><EmptyState icon="search" title="Tidak ada hasil pencarian" description="Coba kata kunci lain untuk mencari peserta atau paket tryout." /></Card>
             : <Card className="guru-participants-table-wrap"><table className="guru-participants-table"><thead><tr><th>Peserta</th><th>Paket tryout</th><th>Nilai</th><th>Status</th><th>Dikumpulkan</th></tr></thead><tbody>{filteredActivities.map((activity) => <tr key={`${activity.tryout_id}-${activity.student_name}-${activity.started_at}`}><td>{activity.student_name}</td><td>{activity.tryout_title}</td><td>{activity.is_graded ? scoreText(activity.score) : <span className="guru-pending-score">Menunggu penilaian</span>}</td><td><Badge tone={activity.status === 'auto_submitted' ? 'warning' : 'success'}>{activity.status === 'auto_submitted' ? 'Auto-submit' : 'Manual'}</Badge></td><td>{dateTime(activity.submitted_at)}</td></tr>)}</tbody></table></Card>}
         </section>}
