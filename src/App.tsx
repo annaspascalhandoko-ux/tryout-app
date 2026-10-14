@@ -8,6 +8,8 @@ const Login = lazy(() => import('./pages/Login'));
 const Register = lazy(() => import('./pages/Register'));
 const GuruDashboard = lazy(() => import('./pages/GuruDashboard'));
 const GuruStatistics = lazy(() => import('./pages/GuruStatistics'));
+const GuruParticipants = lazy(() => import('./pages/GuruParticipants'));
+const GuruSettings = lazy(() => import('./pages/GuruSettings'));
 const BankSoal = lazy(() => import('./pages/BankSoal'));
 const PaketTryOut = lazy(() => import('./pages/PaketTryOut'));
 const SiswaDashboard = lazy(() => import('./pages/SiswaDashboard'));
@@ -37,6 +39,8 @@ export default function App() {
             <Route path="/guru/paket-tryout" element={<ProtectedRoute allowedRole="guru"><PaketTryOut /></ProtectedRoute>} />
             <Route path="/guru/statistik" element={<ProtectedRoute allowedRole="guru"><GuruStatistics /></ProtectedRoute>} />
             <Route path="/guru/statistik/:tryoutId" element={<ProtectedRoute allowedRole="guru"><GuruStatistics /></ProtectedRoute>} />
+            <Route path="/guru/peserta" element={<ProtectedRoute allowedRole="guru"><GuruParticipants /></ProtectedRoute>} />
+            <Route path="/guru/pengaturan" element={<ProtectedRoute allowedRole="guru"><GuruSettings /></ProtectedRoute>} />
 
             <Route path="/siswa" element={<ProtectedRoute allowedRole="siswa"><SiswaDashboard /></ProtectedRoute>} />
             <Route path="/siswa/tryout" element={<ProtectedRoute allowedRole="siswa"><SiswaTryout /></ProtectedRoute>} />
@@ -53,3 +57,4 @@ export default function App() {
     </AuthProvider>
   );
 }
+
