@@ -11,8 +11,8 @@ const guruNav: NavItem[] = [
   { label: 'Paket Try Out', icon: 'clipboard', href: '/guru/paket-tryout', available: true },
   { label: 'Statistik', icon: 'check', href: '/guru/statistik', available: true },
   { label: 'Mata Pelajaran', icon: 'book', href: '/guru#subjects', available: true },
-  { label: 'Peserta', icon: 'users', badge: 'Segera hadir' },
-  { label: 'Settings', icon: 'settings', badge: 'Segera hadir' },
+  { label: 'Peserta', icon: 'users', href: '/guru/peserta', available: true },
+  { label: 'Pengaturan', icon: 'settings', href: '/guru/pengaturan', available: true },
 ];
 
 const siswaNav: NavItem[] = [
@@ -77,3 +77,4 @@ export function DashboardLayout({ role, name, title, onLogout, children }: { rol
     </div>
   </div>;
 }
+
