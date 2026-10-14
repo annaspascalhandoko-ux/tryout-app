@@ -71,7 +71,7 @@ export function DashboardLayout({ role, name, title, onLogout, children }: { rol
     <div className="dashboard-main">
       <header className="topbar">
         <div className="topbar-title"><span className="breadcrumb">{role === 'guru' ? 'Guru' : 'Siswa'} <Icon name="chevron" size={14} /></span><h1>{title}</h1></div>
-        <div className="topbar-actions"><span className="topbar-date">Platform tryout online</span><span className="avatar">{initial}</span><div className="topbar-user"><strong>{name || (role === 'guru' ? 'Guru' : 'Siswa')}</strong><small>{role === 'guru' ? 'Pengajar' : 'Peserta'}</small></div></div>
+        <div className="topbar-actions"><span className="topbar-date">Platform tryout online</span><span className="avatar">{initial}</span><div className="topbar-user"><strong>{name || (role === 'guru' ? 'Guru' : 'Siswa')}</strong><small>{role === 'guru' ? 'Pengajar' : 'Peserta'}</small></div><Button variant="ghost" className="mobile-logout-button" onClick={onLogout} title="Keluar dari akun" aria-label="Keluar dari akun"><Icon name="logout" size={16} /><span>Keluar</span></Button></div>
       </header>
       <main className="page-content">{children}</main>
     </div>
