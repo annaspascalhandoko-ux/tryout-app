@@ -31,7 +31,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const fetchProfile = async (userId: string) => {
+  const fetchProfile = async (userId: string): Promise<Profile | null> => {
     try {
       const { data, error } = await supabase
         .from('profiles')
@@ -41,69 +41,65 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       if (error) {
         console.error('Error fetching profile:', error.message);
-        setProfile(null);
-      } else {
-        setProfile(data as Profile);
+        return null;
       }
+
+      return data as Profile;
     } catch (err) {
       console.error('Unexpected error fetching profile:', err);
-      setProfile(null);
+      return null;
     }
   };
 
   const refreshProfile = async () => {
     if (user) {
-      await fetchProfile(user.id);
+      setProfile(await fetchProfile(user.id));
     }
   };
 
   useEffect(() => {
     let mounted = true;
+    let profileRequest = 0;
 
-    const initAuth = async () => {
-      setLoading(true);
-      const { data: { session }, error } = await supabase.auth.getSession();
-      
-      if (mounted) {
-        if (error) {
-          console.error("Error getting session:", error.message);
-        }
-        setSession(session);
-        setUser(session?.user ?? null);
-        
-        if (session?.user) {
-          await fetchProfile(session.user.id);
-        }
+    const applySession = async (nextSession: Session | null) => {
+      const requestId = ++profileRequest;
+      setSession(nextSession);
+      setUser(nextSession?.user ?? null);
+
+      if (!nextSession?.user) {
+        setProfile(null);
         setLoading(false);
+        return;
       }
+
+      setLoading(true);
+      const nextProfile = await fetchProfile(nextSession.user.id);
+      if (!mounted || requestId !== profileRequest) return;
+
+      setProfile(nextProfile);
+      setLoading(false);
     };
 
-    initAuth();
-
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      async (_event, newSession) => {
-        if (!mounted) return;
-        
-        setSession(newSession);
-        setUser(newSession?.user ?? null);
-
-        if (newSession?.user) {
-          if (!profile || profile.id !== newSession.user.id) {
-            await fetchProfile(newSession.user.id);
-          }
-        } else {
-          setProfile(null);
-        }
-        
-        setLoading(false);
+      (_event, newSession) => {
+        // Supabase holds its auth lock while this callback runs. Defer database
+        // work so fetching the profile can safely read the restored session.
+        void Promise.resolve().then(() => applySession(newSession));
       }
     );
 
+    void supabase.auth.getSession().then(({ data: { session: currentSession }, error }) => {
+      if (!mounted) return;
+      if (error) console.error('Error getting session:', error.message);
+      void applySession(currentSession);
+    });
+
     return () => {
       mounted = false;
+      profileRequest += 1;
       subscription.unsubscribe();
     };
-  }, []); // Intentionally leaving out dependencies to run only on mount
+  }, []);
 
   return (
     <AuthContext.Provider value={{ session, user, profile, loading, refreshProfile }}>
