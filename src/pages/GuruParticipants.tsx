@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Badge, Card, EmptyState, Feedback, Input, LoadingState } from '../components/ui';
+import { Badge, Button, Card, EmptyState, Feedback, Input, LoadingState } from '../components/ui';
 import { DashboardLayout } from '../components/DashboardLayout';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
@@ -24,6 +24,12 @@ const dateTime = (value: string | null) => value
 const scoreText = (value: number | null) => value === null
   ? '—'
   : new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 }).format(Number(value));
+
+const csvCell = (value: string | number | null) => {
+  const text = String(value ?? '');
+  const safeText = /^[\\s\\uFEFF]*[=+\\-@]/.test(text) ? `'${text}` : text;
+  return `\"${safeText.replaceAll('\"', '\"\"')}\"`;
+};
 
 export default function GuruParticipants() {
   const { profile } = useAuth();
@@ -80,6 +86,29 @@ export default function GuruParticipants() {
     );
   }, [activities, search]);
 
+  const exportCsv = () => {
+    const rows = [
+      ['Nama Peserta', 'Paket Tryout', 'Nilai', 'Status', 'Dikumpulkan', 'Durasi'],
+      ...filteredActivities.map((activity) => [
+        activity.student_name,
+        activity.tryout_title,
+        activity.is_graded ? scoreText(activity.score) : 'Menunggu penilaian',
+        activity.status === 'auto_submitted' ? 'Auto-submit' : 'Manual',
+        dateTime(activity.submitted_at),
+        activity.duration ?? '—',
+      ]),
+    ];
+    const csv = `\\uFEFF${rows.map((row) => row.map(csvCell).join(',')).join('\\r\\n')}`;
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `peserta-tryout-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+
   const handleLogout = async () => { await supabase.auth.signOut(); navigate('/login'); };
 
   return <DashboardLayout role="guru" name={profile?.nama} title="Peserta" onLogout={() => void handleLogout()}>
@@ -95,7 +124,7 @@ export default function GuruParticipants() {
       {loading ? <LoadingState label="Memuat peserta…" /> : error ? null : activities.length === 0
         ? <Card><EmptyState icon="users" title={tryoutCount === 0 ? 'Belum ada paket tryout' : 'Belum ada peserta selesai'} description={tryoutCount === 0 ? 'Buat dan publikasikan paket tryout agar peserta dapat mulai mengerjakan.' : 'Hasil peserta akan muncul setelah mereka mengumpulkan tryout.'} /></Card>
         : <section className="guru-participants-section">
-          <div className="guru-participants-toolbar"><div><h3>Riwayat penyelesaian</h3><p>Satu siswa dapat muncul beberapa kali jika menyelesaikan beberapa paket.</p></div><Input label="Cari peserta atau tryout" id="participant-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Ketik nama atau judul tryout" /></div>
+          <div className="guru-participants-toolbar"><div><h3>Riwayat penyelesaian</h3><p>Satu siswa dapat muncul beberapa kali jika menyelesaikan beberapa paket.</p></div><div className="guru-participants-controls"><Input label="Cari peserta atau tryout" id="participant-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Ketik nama atau judul tryout" /><Button type="button" variant="secondary" onClick={exportCsv} disabled={filteredActivities.length === 0}>Unduh CSV</Button></div></div>
           {filteredActivities.length === 0 ? <Card><EmptyState icon="search" title="Tidak ada hasil pencarian" description="Coba kata kunci lain untuk mencari peserta atau paket tryout." /></Card>
             : <Card className="guru-participants-table-wrap"><table className="guru-participants-table"><thead><tr><th>Peserta</th><th>Paket tryout</th><th>Nilai</th><th>Status</th><th>Dikumpulkan</th></tr></thead><tbody>{filteredActivities.map((activity) => <tr key={`${activity.tryout_id}-${activity.student_name}-${activity.started_at}`}><td>{activity.student_name}</td><td>{activity.tryout_title}</td><td>{activity.is_graded ? scoreText(activity.score) : <span className="guru-pending-score">Menunggu penilaian</span>}</td><td><Badge tone={activity.status === 'auto_submitted' ? 'warning' : 'success'}>{activity.status === 'auto_submitted' ? 'Auto-submit' : 'Manual'}</Badge></td><td>{dateTime(activity.submitted_at)}</td></tr>)}</tbody></table></Card>}
         </section>}
