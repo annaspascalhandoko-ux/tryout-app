@@ -159,6 +159,7 @@ a { color: inherit; }
 .breadcrumb { display: flex; align-items: center; gap: 3px; color: #929bad; font-size: .65rem; }
 .topbar-title h1 { margin: 1px 0 0; font-family: Manrope, sans-serif; font-size: 1.1rem; line-height: 1.3; letter-spacing: -.025em; }
 .topbar-actions { display: flex; align-items: center; gap: 10px; }
+.mobile-logout-button { display: none; }
 .topbar-date { margin-right: 12px; color: var(--muted); font-size: .73rem; }
 .topbar-user strong { max-width: 140px; font-size: .74rem; }
 .topbar-user small { margin-top: 2px; color: var(--muted); font-size: .63rem; }
@@ -394,6 +395,7 @@ a { color: inherit; }
   .nav-link { flex: 0 0 auto; gap: 7px; padding: 9px 10px; font-size: .74rem; }
   .nav-link .badge { display: none; }
   .topbar { min-height: 65px; }
+  .mobile-logout-button { display: inline-flex; min-height: 35px; gap: 6px; margin-left: 2px; padding: 0 10px; font-size: .72rem; white-space: nowrap; }
   .page-content { padding-top: 22px; }
 }
 @media (max-width: 600px) {
@@ -409,6 +411,7 @@ a { color: inherit; }
   .topbar { min-height: 62px; padding: 0 15px; }
   .topbar-date, .topbar-user { display: none; }
   .topbar-actions { gap: 0; }
+  .mobile-logout-button { min-height: 34px; gap: 5px; padding: 0 8px; font-size: .68rem; }
   .page-content { padding: 17px 14px 35px; }
   .dashboard-page { gap: 20px; }
   .welcome-banner { min-height: 195px; padding: 20px 19px; }
@@ -467,4 +470,5 @@ a { color: inherit; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
 
