@@ -27,8 +27,8 @@ const scoreText = (value: number | null) => value === null
 
 const csvCell = (value: string | number | null) => {
   const text = String(value ?? '');
-  const safeText = /^[\\s\\uFEFF]*[=+\\-@]/.test(text) ? `'${text}` : text;
-  return `\"${safeText.replaceAll('\"', '\"\"')}\"`;
+  const safeText = /^[\s\uFEFF]*[=+\-@]/.test(text) ? `'${text}` : text;
+  return `"${safeText.replaceAll('"', '""')}"`;
 };
 
 export default function GuruParticipants() {
@@ -98,7 +98,7 @@ export default function GuruParticipants() {
         activity.duration ?? '—',
       ]),
     ];
-    const csv = `\\uFEFF${rows.map((row) => row.map(csvCell).join(',')).join('\\r\\n')}`;
+    const csv = `\uFEFF${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}`;
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a');
     link.href = url;
