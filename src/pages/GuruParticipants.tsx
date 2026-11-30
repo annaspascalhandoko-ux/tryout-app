@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Badge, Button, Card, EmptyState, Feedback, Input, LoadingState } from '../components/ui';
 import { DashboardLayout } from '../components/DashboardLayout';
-import { useAuth } from '../contexts/AuthContext';
+import { useAuth } from '../contexts/auth-context';
 import { supabase } from '../lib/supabase';
 import './GuruParticipants.css';
 
@@ -76,7 +76,13 @@ export default function GuruParticipants() {
     }
   }, []);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) void load();
+    });
+    return () => { active = false; };
+  }, [load]);
 
   const availableTryouts = useMemo(() => {
     const tryouts = new Map(activities.map((activity) => [activity.tryout_id, activity.tryout_title]));

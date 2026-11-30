@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
-import { useAuth } from '../contexts/AuthContext';
+import { useAuth } from '../contexts/auth-context';
 import { AuthLayout } from '../components/AuthLayout';
 import { Button, Icon, Input } from '../components/ui';
 
@@ -36,6 +36,7 @@ export default function Login() {
       {errorMsg && <div className="auth-error" role="alert"><span className="error-symbol">!</span><span>{errorMsg}</span></div>}
       <Input label="Alamat email" id="login-email" type="email" autoComplete="email" placeholder="nama@email.com" value={email} onChange={(e) => setEmail(e.target.value)} required />
       <Input label="Password" id="login-password" type="password" autoComplete="current-password" placeholder="Masukkan password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+      <div className="auth-link-row"><Link to="/forgot-password">Lupa password?</Link></div>
       <Button type="submit" className="auth-submit" disabled={loading}>{loading ? 'Sedang masuk…' : <>Masuk ke akun <Icon name="arrow" size={17} /></>}</Button>
     </form>
   </AuthLayout>;

@@ -1,16 +1,15 @@
 .guru-settings-page { max-width: 920px; }
-.guru-settings-heading h2 { margin: 4px 0; color: #20293a; font-family: Manrope,sans-serif; font-size: 1.45rem; letter-spacing: -.035em; }
-.guru-settings-heading p { margin: 0; color: #788396; font-size: .8rem; }
-.guru-settings-card { padding: 21px; }
-.guru-settings-section-heading { display: flex; align-items: center; gap: 13px; padding-bottom: 18px; border-bottom: 1px solid #edf0f4; }
-.guru-settings-avatar { display: grid; width: 46px; height: 46px; flex: 0 0 auto; place-items: center; border-radius: 14px; color: #5749d3; background: #f0efff; font-size: 1.1rem; font-weight: 750; }
-.guru-settings-section-heading h3 { margin: 0; color: #283346; font-family: Manrope,sans-serif; font-size: .98rem; }
-.guru-settings-section-heading p { margin: 3px 0 0; color: #788396; font-size: .75rem; }
+.guru-settings-heading h2 { margin: 4px 0; color: var(--ink); font-size: 1.45rem; font-weight: 750; letter-spacing: -.03em; }
+.guru-settings-heading p { margin: 0; color: var(--muted-strong); font-size: .83rem; }
+.guru-settings-card { padding: 24px; }
+.guru-settings-section-heading { display: flex; align-items: center; gap: 14px; padding-bottom: 18px; border-bottom: 1px solid var(--border); }
+.guru-settings-avatar { display: grid; width: 46px; height: 46px; flex: 0 0 auto; place-items: center; border: 1px solid var(--brand-border); border-radius: 12px; color: var(--brand); background: var(--brand-soft); font-size: 1.1rem; font-weight: 750; }
+.guru-settings-section-heading h3 { margin: 0; color: var(--ink); font-size: 1rem; font-weight: 750; }
+.guru-settings-section-heading p { margin: 3px 0 0; color: var(--muted); font-size: .77rem; }
 .guru-settings-form { display: grid; max-width: 560px; gap: 17px; padding-top: 20px; }
-.guru-settings-readonly { display: flex; flex-direction: column; gap: 3px; border: 1px solid #edf0f4; border-radius: 10px; padding: 12px 13px; background: #fafbfc; }
-.guru-settings-readonly span { color: #748092; font-size: .72rem; font-weight: 650; }
-.guru-settings-readonly strong { color: #283346; font-size: .84rem; font-weight: 650; overflow-wrap: anywhere; }
-.guru-settings-readonly small { color: #969eac; font-size: .67rem; }
+.guru-settings-readonly { display: flex; flex-direction: column; gap: 3px; border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; background: var(--canvas); }
+.guru-settings-readonly span { color: var(--muted-strong); font-size: .73rem; font-weight: 650; }
+.guru-settings-readonly strong { color: var(--ink); font-size: .86rem; font-weight: 650; overflow-wrap: anywhere; }
+.guru-settings-readonly small { color: var(--muted); font-size: .69rem; }
 .guru-settings-actions { display: flex; justify-content: flex-end; }
-@media(max-width:600px) { .guru-settings-card { padding: 16px; } }
-
+@media (max-width: 600px) { .guru-settings-card { padding: 18px; } }

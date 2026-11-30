@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { DashboardLayout } from '../components/DashboardLayout';
-import { Badge, Card, EmptyState, Feedback, LoadingState } from '../components/ui';
-import { useAuth } from '../contexts/AuthContext';
+import { Badge, Button, Card, EmptyState, Feedback, Icon, LoadingState } from '../components/ui';
+import { useAuth } from '../contexts/auth-context';
 import { supabase } from '../lib/supabase';
 import './GuruStatistics.css';
 
@@ -101,24 +101,60 @@ export default function GuruStatistics() {
     setDetailLoading(false);
   }, []);
 
-  useEffect(() => { void loadStatistics(); }, [loadStatistics]);
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) void loadStatistics();
+    });
+    return () => { active = false; };
+  }, [loadStatistics]);
 
   const selectedId = tryoutId && /^\d+$/.test(tryoutId) ? Number(tryoutId) : null;
   const selected = useMemo(() => statistics.find((item) => item.tryout_id === selectedId) ?? null, [selectedId, statistics]);
+  const distribution = useMemo(() => {
+    const graded = results.filter((r) => r.is_graded && r.score !== null).map((r) => Number(r.score));
+    if (!graded.length) return [];
+    const maxScore = Math.max(100, ...graded);
+    const step = maxScore / 5;
+    const buckets = Array.from({ length: 5 }, (_, idx) => {
+      const min = Math.round(idx * step);
+      const max = Math.round((idx + 1) * step);
+      return { label: `${min}–${max}`, count: 0 };
+    });
+    graded.forEach((score) => {
+      const idx = Math.min(4, Math.floor((score / maxScore) * 5));
+      buckets[idx].count += 1;
+    });
+    const peak = Math.max(1, ...buckets.map((b) => b.count));
+    return buckets.map((b) => ({ ...b, pct: Math.round((b.count / peak) * 100) }));
+  }, [results]);
 
   useEffect(() => {
-    setResults([]);
-    setQuestions([]);
-    setDetailError('');
-    if (selectedId !== null) void loadDetail(selectedId);
-    else setDetailLoading(false);
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      setResults([]);
+      setQuestions([]);
+      setDetailError('');
+      if (selectedId !== null) void loadDetail(selectedId);
+      else setDetailLoading(false);
+    });
+    return () => { active = false; };
   }, [loadDetail, selectedId]);
 
   const handleLogout = async () => { await supabase.auth.signOut(); navigate('/login'); };
 
   return <DashboardLayout role="guru" name={profile?.nama} title="Statistik Tryout" onLogout={() => void handleLogout()}>
     <div className="dashboard-page guru-statistics-page">
-      <div className="guru-statistics-heading"><div><span className="eyebrow">HASIL PESERTA</span><h2>{selected ? selected.title : 'Statistik tryout'}</h2><p>{selected ? `${selected.subject_name || 'Mata pelajaran'} · ${selected.duration} menit` : 'Pantau penyelesaian dan nilai dari paket tryout milikmu.'}</p></div>{selected && <Link className="button button-secondary" to="/guru/statistik">← Semua tryout</Link>}</div>
+      <div className="guru-statistics-heading">
+        <div><span className="eyebrow">HASIL PESERTA</span><h2>{selected ? selected.title : 'Statistik tryout'}</h2><p>{selected ? `${selected.subject_name || 'Mata pelajaran'} · ${selected.duration} menit` : 'Pantau penyelesaian dan nilai dari paket tryout milikmu.'}</p></div>
+        {selected && (
+          <div className="guru-statistics-actions no-print">
+            <Button type="button" variant="secondary" onClick={() => window.print()}><Icon name="clipboard" size={15} /> Cetak / PDF</Button>
+            <Link className="button button-secondary" to="/guru/statistik">← Semua tryout</Link>
+          </div>
+        )}
+      </div>
 
       {error && <Feedback>{error} <button type="button" onClick={() => void loadStatistics()}>Coba lagi</button></Feedback>}
       {loading ? <LoadingState label="Memuat statistik…" /> : !selectedId ? statistics.length === 0 ? <Card><EmptyState icon="clipboard" title="Belum ada paket tryout" description="Paket tryout yang kamu buat akan tampil di sini." action={<Link className="button button-primary" to="/guru/paket-tryout">Buka Paket Try Out</Link>} /></Card> : <>
@@ -137,6 +173,23 @@ export default function GuruStatistics() {
           <Card><span>Submit manual</span><strong>{selected.manual_submit_count}</strong><small>Status submitted</small></Card>
           <Card><span>Auto-submit</span><strong>{selected.auto_submit_count}</strong><small>Status auto_submitted</small></Card>
         </div>
+
+        {distribution.length > 0 && (
+          <section className="guru-statistics-section">
+            <div className="section-heading"><div><span className="eyebrow">SEBARAN NILAI</span><h2>Distribusi skor peserta</h2><p>Jumlah peserta pada masing-masing rentang nilai.</p></div></div>
+            <Card className="guru-distribution-card">
+              <div className="guru-distribution-bars" role="img" aria-label="Grafik distribusi nilai peserta">
+                {distribution.map((bucket) => (
+                  <div className="guru-dist-col" key={bucket.label}>
+                    <span className="guru-dist-count">{bucket.count}</span>
+                    <div className="guru-dist-track"><span style={{ height: `${Math.max(bucket.count ? 10 : 0, bucket.pct)}%` }} /></div>
+                    <small>{bucket.label}</small>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          </section>
+        )}
 
         <section className="guru-statistics-section"><div className="section-heading"><div><span className="eyebrow">PESERTA</span><h2>Hasil pengerjaan</h2><p>Session yang sudah dikumpulkan untuk tryout ini.</p></div></div>
           {results.length === 0 ? <Card><EmptyState icon="users" title="Belum ada peserta selesai" description="Hasil peserta akan muncul setelah tryout dikumpulkan." /></Card> : <Card className="guru-results-table-wrap"><table className="guru-results-table"><thead><tr><th>Peserta</th><th>Nilai</th><th>Status</th><th>Mulai</th><th>Selesai</th><th>Durasi</th></tr></thead><tbody>{results.map((result, index) => <tr key={`${result.student_name}-${result.started_at}-${index}`}><td>{result.student_name}</td><td>{result.is_graded ? scoreText(result.score) : <span className="guru-pending-score">Menunggu penilaian</span>}</td><td><Badge tone={result.status === 'auto_submitted' ? 'warning' : 'success'}>{result.status === 'auto_submitted' ? 'Auto-submit' : 'Manual'}</Badge></td><td>{dateTime(result.started_at)}</td><td>{dateTime(result.submitted_at)}</td><td>{durationText(result.duration)}</td></tr>)}</tbody></table></Card>}

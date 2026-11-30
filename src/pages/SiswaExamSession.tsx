@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { DashboardLayout } from '../components/DashboardLayout';
-import { Button, Card, EmptyState, Feedback, LoadingState } from '../components/ui';
-import { useAuth } from '../contexts/AuthContext';
+import { MathText } from '../components/MathText';
+import { Button, Card, ConfirmModal, EmptyState, Feedback, Icon, LoadingState } from '../components/ui';
+import { useAuth } from '../contexts/auth-context';
+import { useTheme } from '../lib/theme';
 import { supabase } from '../lib/supabase';
 import './SiswaExamSession.css';
 
@@ -36,9 +38,21 @@ export default function SiswaExamSession() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { profile, user } = useAuth();
+  const { theme, toggleTheme } = useTheme();
   const [session, setSession] = useState<ExamSession | null>(null);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [answers, setAnswers] = useState<AnswerState>({});
+  const [flagged, setFlagged] = useState<Record<number, boolean>>(() => {
+    try {
+      const raw = id ? localStorage.getItem(`ruanguji:flags:${id}`) : null;
+      return raw ? (JSON.parse(raw) as Record<number, boolean>) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
+  const [images, setImages] = useState<Record<number, string>>({});
+  const [tabSwitchCount, setTabSwitchCount] = useState(0);
   const [saveStates, setSaveStates] = useState<SaveState>({});
   const [currentIndex, setCurrentIndex] = useState(0);
   const [remainingSeconds, setRemainingSeconds] = useState(0);
@@ -114,9 +128,11 @@ export default function SiswaExamSession() {
     deadlineMonotonic.current = performance.now() + remainingMs;
     setRemainingSeconds(Math.ceil(remainingMs / 1000));
 
-    const [{ data: questionData, error: questionError }, { data: answerData, error: answerError }] = await Promise.all([
+    const [{ data: questionData, error: questionError }, { data: answerData, error: answerError }, { data: tryoutMeta }, { data: imageData }] = await Promise.all([
       supabase.rpc('get_student_exam_questions', { p_session_id: sessionData.id }),
       supabase.from('answers').select('question_id,student_answer').eq('session_id', sessionData.id),
+      supabase.from('tryouts').select('shuffle_questions').eq('id', sessionData.tryout_id).maybeSingle(),
+      supabase.rpc('get_student_question_images', { p_session_id: sessionData.id }),
     ]);
     if (questionError) logDatabaseError(`SiswaExamSession.loadQuestions session=${sessionData.id}`, questionError);
     if (answerError) logDatabaseError(`SiswaExamSession.loadAnswers session=${sessionData.id}`, answerError);
@@ -126,7 +142,15 @@ export default function SiswaExamSession() {
       return;
     }
 
-    const loadedQuestions = (questionData ?? []) as Question[];
+    const rawQuestions = (questionData ?? []) as Question[];
+    const shouldShuffle = Boolean((tryoutMeta as { shuffle_questions?: boolean } | null)?.shuffle_questions);
+    const loadedQuestions = shouldShuffle
+      ? [...rawQuestions].sort((a, b) => {
+          const ha = ((sessionData.id * 2654435761 + a.question_id * 1597334677) >>> 0) % 1000003;
+          const hb = ((sessionData.id * 2654435761 + b.question_id * 1597334677) >>> 0) % 1000003;
+          return ha - hb;
+        })
+      : rawQuestions;
     if (loadedQuestions.length === 0) {
       // The deadline may have passed between reading session metadata and the
       // questions RPC. Let the database finalize it before showing the page.
@@ -141,12 +165,20 @@ export default function SiswaExamSession() {
       }
     }
     setQuestions(loadedQuestions);
+    const imageRows = (imageData ?? []) as Array<{ question_id: number; image_url: string }>;
+    setImages(Object.fromEntries(imageRows.map((row) => [row.question_id, row.image_url])));
     setAnswers(Object.fromEntries(((answerData ?? []) as Answer[]).filter((answer) => answer.student_answer).map((answer) => [answer.question_id, answer.student_answer as string])));
     setCurrentIndex(0);
     setLoading(false);
   }, [finalizeSession, id, user]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) void load();
+    });
+    return () => { active = false; };
+  }, [load]);
 
   useEffect(() => {
     if (!session || session.status !== 'in_progress' || deadlineMonotonic.current <= 0) return;
@@ -163,6 +195,64 @@ export default function SiswaExamSession() {
     return () => window.clearInterval(interval);
   }, [finalizeSession, session]);
 
+  const persistPending = (sessionId: number, questionId: number, choice: string | null) => {
+    try {
+      const key = `ruanguji:pending:${sessionId}`;
+      const raw = localStorage.getItem(key);
+      const map = raw ? (JSON.parse(raw) as Record<string, string>) : {};
+      if (choice === null) delete map[String(questionId)];
+      else map[String(questionId)] = choice;
+      if (Object.keys(map).length === 0) localStorage.removeItem(key);
+      else localStorage.setItem(key, JSON.stringify(map));
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  const flushPendingAnswers = useCallback(async (sessionId: number): Promise<boolean> => {
+    let map: Record<string, string> = {};
+    try {
+      const raw = localStorage.getItem(`ruanguji:pending:${sessionId}`);
+      map = raw ? (JSON.parse(raw) as Record<string, string>) : {};
+    } catch {
+      return true;
+    }
+    const entries = Object.entries(map);
+    if (!entries.length) return true;
+    let allOk = true;
+    for (const [qIdStr, choice] of entries) {
+      const qId = Number(qIdStr);
+      const { error: retryErr } = await supabase.rpc('save_student_exam_answer', {
+        p_session_id: sessionId,
+        p_question_id: qId,
+        p_student_answer: choice,
+      });
+      if (retryErr) {
+        allOk = false;
+      } else {
+        persistPending(sessionId, qId, null);
+        setSaveStates((prev) => ({ ...prev, [qId]: 'saved' }));
+      }
+    }
+    return allOk;
+  }, []);
+
+  useEffect(() => {
+    if (!session || session.status !== 'in_progress') return;
+    const handleOnline = () => { void flushPendingAnswers(session.id); };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        setTabSwitchCount((c) => c + 1);
+      }
+    };
+    window.addEventListener('online', handleOnline);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [flushPendingAnswers, session]);
+
   const saveAnswer = (question: Question, choice: string) => {
     if (!session || session.status !== 'in_progress' || remainingSeconds <= 0 || finalizing) return;
     setAnswers((previous) => ({ ...previous, [question.question_id]: choice }));
@@ -176,9 +266,11 @@ export default function SiswaExamSession() {
       });
       if (saveError) {
         logDatabaseError(`SiswaExamSession.saveAnswer session=${session.id} question=${question.question_id}`, saveError);
+        persistPending(session.id, question.question_id, choice);
         setSaveStates((previous) => ({ ...previous, [question.question_id]: 'error' }));
         return false;
       }
+      persistPending(session.id, question.question_id, null);
       setSaveStates((previous) => ({ ...previous, [question.question_id]: 'saved' }));
       return true;
     });
@@ -188,18 +280,153 @@ export default function SiswaExamSession() {
   const submit = async () => {
     if (!session || session.status !== 'in_progress' || finalizing) return;
     const allAnswersSaved = await Promise.all([...saveQueues.current.values()]);
-    if (allAnswersSaved.some((saved) => !saved)) {
-      setError('Ada jawaban yang belum tersimpan. Periksa koneksi dan simpan kembali sebelum mengumpulkan.');
+    const pendingFlushed = await flushPendingAnswers(session.id);
+    if (allAnswersSaved.some((saved) => !saved) || !pendingFlushed) {
+      setError('Ada jawaban yang belum tersimpan. Periksa koneksi dan coba kembali sebelum mengumpulkan.');
       return;
     }
-    if (!window.confirm(`Kumpulkan try out sekarang? Setelah dikirim, kamu tidak dapat mengubah jawaban. Jawaban tersimpan: ${answeredCount} dari ${questions.length}.`)) return;
+    setConfirmSubmitOpen(true);
+  };
+
+  const confirmFinalize = async () => {
+    if (!session || session.status !== 'in_progress' || finalizing) return;
+    setConfirmSubmitOpen(false);
     await finalizeSession(session.id);
+  };
+
+  const toggleFlag = (questionId: number) => {
+    setFlagged((previous) => {
+      const next = { ...previous, [questionId]: !previous[questionId] };
+      if (!next[questionId]) delete next[questionId];
+      try {
+        if (id) localStorage.setItem(`ruanguji:flags:${id}`, JSON.stringify(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
   };
 
   const currentQuestion = questions[currentIndex];
   const answeredCount = questions.reduce((count, question) => count + (answers[question.question_id] ? 1 : 0), 0);
+  const flaggedCount = questions.reduce((count, question) => count + (flagged[question.question_id] ? 1 : 0), 0);
+  const unansweredCount = questions.length - answeredCount;
   const saveState = currentQuestion ? saveStates[currentQuestion.question_id] : undefined;
   const urgent = remainingSeconds <= 300;
+
+  useEffect(() => {
+    if (!session || session.status !== 'in_progress' || !currentQuestion || confirmSubmitOpen || finalizing || remainingSeconds <= 0) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return;
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        setCurrentIndex((index) => Math.max(0, index - 1));
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        setCurrentIndex((index) => Math.min(questions.length - 1, index + 1));
+      } else {
+        const upper = event.key.toUpperCase();
+        if (upper === 'A' || upper === 'B' || upper === 'C' || upper === 'D') {
+          event.preventDefault();
+          saveAnswer(currentQuestion, upper);
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  });
+
+  if (!loading && session && session.status === 'in_progress' && !error && questions.length > 0) {
+    return (
+      <div className="exam-focus-shell">
+        <header className="exam-focus-header">
+          <div className="exam-focus-brand">
+            <Link className="student-back-link" to="/siswa/tryout">← Keluar sesi</Link>
+            <span className="exam-focus-divider" aria-hidden="true">|</span>
+            <strong>RuangUji · Mode Ujian</strong>
+          </div>
+          <div className="exam-session-actions">
+            <Button variant="ghost" className="theme-toggle-button" onClick={toggleTheme} title={theme === 'dark' ? 'Mode terang' : 'Mode gelap'} aria-label={theme === 'dark' ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}>
+              <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />
+            </Button>
+            <div className={`exam-countdown${urgent ? ' is-urgent' : ''}`} aria-label={`Waktu tersisa ${formatCountdown(remainingSeconds)}`}>
+              <span>Waktu tersisa</span>
+              <strong>{formatCountdown(remainingSeconds)}</strong>
+            </div>
+            <Button variant="danger" onClick={() => void submit()} disabled={finalizing || remainingSeconds <= 0}>
+              {finalizing ? 'Mengumpulkan…' : 'Kumpulkan Try Out'}
+            </Button>
+          </div>
+        </header>
+        <div className="exam-progress-bar" aria-hidden="true">
+          <span style={{ width: `${questions.length ? Math.round((answeredCount / questions.length) * 100) : 0}%` }} />
+        </div>
+
+        <main className="exam-focus-main">
+          {tabSwitchCount > 0 && <Feedback>Terdeteksi perpindahan tab sebanyak {tabSwitchCount} kali selama ujian berlangsung. Harap tetap fokus pada halaman ujian.</Feedback>}
+          <div className="exam-focus-grid">
+            <Card className="exam-question-card" key={currentQuestion.question_id}>
+              <div className="exam-question-heading">
+                <span className="exam-question-number">Soal {currentQuestion.question_order}</span>
+                <div className="exam-heading-actions">
+                  <button
+                    type="button"
+                    className={`exam-flag-button${flagged[currentQuestion.question_id] ? ' is-flagged' : ''}`}
+                    onClick={() => toggleFlag(currentQuestion.question_id)}
+                    disabled={finalizing || remainingSeconds <= 0}
+                    aria-pressed={Boolean(flagged[currentQuestion.question_id])}
+                  >
+                    <Icon name="flag" size={14} />
+                    <span>{flagged[currentQuestion.question_id] ? 'Ditandai ragu-ragu' : 'Ragu-ragu'}</span>
+                  </button>
+                  <span className="exam-save-status" role="status">{saveState === 'saving' ? 'Menyimpan…' : saveState === 'error' ? 'Menunggu koneksi' : saveState === 'saved' ? 'Tersimpan' : answers[currentQuestion.question_id] ? 'Sudah dijawab' : 'Belum dijawab'}</span>
+                </div>
+              </div>
+              <div className="exam-question-text"><MathText text={currentQuestion.question_text} /></div>
+              {images[currentQuestion.question_id] && <img src={images[currentQuestion.question_id]} alt={`Ilustrasi soal ${currentQuestion.question_order}`} className="question-image" />}
+              <div className="exam-options" role="group" aria-label={`Pilihan untuk soal ${currentQuestion.question_order}`}>
+                {(['A', 'B', 'C', 'D'] as const).map((letter) => <button key={letter} type="button" disabled={finalizing || remainingSeconds <= 0} aria-pressed={answers[currentQuestion.question_id] === letter} className={`exam-option ${answers[currentQuestion.question_id] === letter ? 'is-selected' : ''}`} onClick={() => saveAnswer(currentQuestion, letter)}>
+                  <span className="exam-option-letter">{letter}</span><span className="exam-option-text"><MathText text={currentQuestion.options?.[letter] ?? 'Pilihan tidak tersedia'} /></span>
+                </button>)}
+              </div>
+              {saveState === 'error' && <Feedback>Jawaban tersimpan lokal sementara. Akan dikirim otomatis saat koneksi kembali.</Feedback>}
+              <div className="exam-question-navigation"><Button variant="secondary" onClick={() => setCurrentIndex((index) => Math.max(0, index - 1))} disabled={currentIndex === 0 || finalizing || remainingSeconds <= 0}>← Sebelumnya</Button><span>Soal {currentIndex + 1} dari {questions.length} · ←/→ &amp; A–D</span><Button onClick={() => setCurrentIndex((index) => Math.min(questions.length - 1, index + 1))} disabled={currentIndex === questions.length - 1 || finalizing || remainingSeconds <= 0}>Berikutnya →</Button></div>
+            </Card>
+
+            <aside className="exam-focus-sidebar">
+              <Card className="exam-question-list">
+                <div className="exam-list-heading"><h3>Navigasi Soal</h3><span>{answeredCount}/{questions.length} dijawab</span></div>
+                <div className="exam-number-grid">{questions.map((question, index) => <button key={question.question_id} type="button" disabled={finalizing || remainingSeconds <= 0} className={`exam-number ${index === currentIndex ? 'is-current' : ''} ${answers[question.question_id] ? 'is-answered' : ''} ${flagged[question.question_id] ? 'is-flagged' : ''}`} aria-label={`Soal ${question.question_order}${answers[question.question_id] ? ', sudah dijawab' : ', belum dijawab'}${flagged[question.question_id] ? ', ragu-ragu' : ''}`} aria-current={index === currentIndex ? 'step' : undefined} onClick={() => setCurrentIndex(index)}>{question.question_order}</button>)}</div>
+                <p className="exam-list-legend"><span className="exam-legend-dot is-answered" />Dijawab <span className="exam-legend-dot is-flagged" />Ragu <span className="exam-legend-dot" />Kosong</p>
+              </Card>
+            </aside>
+          </div>
+        </main>
+
+        {confirmSubmitOpen && (
+          <ConfirmModal
+            title="Kumpulkan Try Out?"
+            description="Setelah dikumpulkan, jawaban tidak dapat diubah lagi."
+            confirmLabel={finalizing ? 'Mengumpulkan…' : 'Ya, Kumpulkan'}
+            cancelLabel="Kembali mengerjakan"
+            confirmVariant="danger"
+            busy={finalizing}
+            onConfirm={() => void confirmFinalize()}
+            onClose={() => setConfirmSubmitOpen(false)}
+          >
+            <div className="exam-confirm-summary">
+              <div><span>Sudah dijawab</span><strong>{answeredCount} soal</strong></div>
+              <div><span>Ragu-ragu</span><strong>{flaggedCount} soal</strong></div>
+              <div><span>Belum dijawab</span><strong>{unansweredCount} soal</strong></div>
+            </div>
+          </ConfirmModal>
+        )}
+      </div>
+    );
+  }
 
   return <DashboardLayout role="siswa" name={profile?.nama} title="Mengerjakan Try Out" onLogout={() => void supabase.auth.signOut()}>
     <div className="dashboard-page exam-page">
@@ -212,20 +439,55 @@ export default function SiswaExamSession() {
         <Link className="button button-secondary" to="/siswa/tryout">Kembali ke daftar tryout</Link>
       </Card> : error ? <Card><Feedback>{error}</Feedback><Button variant="secondary" onClick={() => void load()}>Coba lagi</Button>{remainingSeconds <= 0 && <Button onClick={() => void finalizeSession(session.id)} disabled={finalizing}>Coba kumpulkan lagi</Button>}</Card> : questions.length === 0 ? <Card><EmptyState icon="clipboard" title="Belum ada soal" description="Paket ini belum memiliki soal yang dapat dikerjakan." /></Card> : <>
         <div className="exam-topline"><div><span className="exam-eyebrow">SESI TRY OUT</span><h2>Mengerjakan soal</h2><span className="exam-progress-copy">{answeredCount} dari {questions.length} dijawab</span></div><div className="exam-session-actions"><div className={`exam-countdown${urgent ? ' is-urgent' : ''}`} aria-label={`Waktu tersisa ${formatCountdown(remainingSeconds)}`}><span>Waktu tersisa</span><strong>{formatCountdown(remainingSeconds)}</strong></div><Button variant="danger" onClick={() => void submit()} disabled={finalizing || remainingSeconds <= 0}>{finalizing ? 'Mengumpulkan…' : 'Kumpulkan Try Out'}</Button></div></div>
+        {tabSwitchCount > 0 && <Feedback>Terdeteksi perpindahan tab sebanyak {tabSwitchCount} kali selama ujian berlangsung. Harap tetap fokus pada halaman ujian.</Feedback>}
         {error && <Feedback>{error}</Feedback>}
         <Card className="exam-question-card">
-          <div className="exam-question-heading"><span className="exam-question-number">Soal {currentQuestion.question_order}</span><span className="exam-save-status" role="status">{saveState === 'saving' ? 'Menyimpan…' : saveState === 'error' ? 'Gagal menyimpan' : saveState === 'saved' ? 'Tersimpan' : answers[currentQuestion.question_id] ? 'Sudah dijawab' : 'Belum dijawab'}</span></div>
-          <div className="exam-question-text">{currentQuestion.question_text}</div>
+          <div className="exam-question-heading">
+            <span className="exam-question-number">Soal {currentQuestion.question_order}</span>
+            <div className="exam-heading-actions">
+              <button
+                type="button"
+                className={`exam-flag-button${flagged[currentQuestion.question_id] ? ' is-flagged' : ''}`}
+                onClick={() => toggleFlag(currentQuestion.question_id)}
+                disabled={finalizing || remainingSeconds <= 0}
+                aria-pressed={Boolean(flagged[currentQuestion.question_id])}
+              >
+                <Icon name="flag" size={14} />
+                <span>{flagged[currentQuestion.question_id] ? 'Ditandai ragu-ragu' : 'Ragu-ragu'}</span>
+              </button>
+              <span className="exam-save-status" role="status">{saveState === 'saving' ? 'Menyimpan…' : saveState === 'error' ? 'Menunggu koneksi' : saveState === 'saved' ? 'Tersimpan' : answers[currentQuestion.question_id] ? 'Sudah dijawab' : 'Belum dijawab'}</span>
+            </div>
+          </div>
+          <div className="exam-question-text"><MathText text={currentQuestion.question_text} /></div>
+          {images[currentQuestion.question_id] && <img src={images[currentQuestion.question_id]} alt={`Ilustrasi soal ${currentQuestion.question_order}`} className="question-image" />}
           <div className="exam-options" role="group" aria-label={`Pilihan untuk soal ${currentQuestion.question_order}`}>
             {(['A', 'B', 'C', 'D'] as const).map((letter) => <button key={letter} type="button" disabled={finalizing || remainingSeconds <= 0} aria-pressed={answers[currentQuestion.question_id] === letter} className={`exam-option ${answers[currentQuestion.question_id] === letter ? 'is-selected' : ''}`} onClick={() => saveAnswer(currentQuestion, letter)}>
-              <span className="exam-option-letter">{letter}</span><span className="exam-option-text">{currentQuestion.options?.[letter] ?? 'Pilihan tidak tersedia'}</span>
+              <span className="exam-option-letter">{letter}</span><span className="exam-option-text"><MathText text={currentQuestion.options?.[letter] ?? 'Pilihan tidak tersedia'} /></span>
             </button>)}
           </div>
           {saveState === 'error' && <Feedback>Jawaban belum tersimpan. Pilih kembali opsi atau coba lagi.</Feedback>}
-          <div className="exam-question-navigation"><Button variant="secondary" onClick={() => setCurrentIndex((index) => Math.max(0, index - 1))} disabled={currentIndex === 0 || finalizing || remainingSeconds <= 0}>← Sebelumnya</Button><span>Soal {currentIndex + 1} dari {questions.length}</span><Button onClick={() => setCurrentIndex((index) => Math.min(questions.length - 1, index + 1))} disabled={currentIndex === questions.length - 1 || finalizing || remainingSeconds <= 0}>Berikutnya →</Button></div>
+          <div className="exam-question-navigation"><Button variant="secondary" onClick={() => setCurrentIndex((index) => Math.max(0, index - 1))} disabled={currentIndex === 0 || finalizing || remainingSeconds <= 0}>← Sebelumnya</Button><span>Soal {currentIndex + 1} dari {questions.length} · Pintasan: ←/→ &amp; A–D</span><Button onClick={() => setCurrentIndex((index) => Math.min(questions.length - 1, index + 1))} disabled={currentIndex === questions.length - 1 || finalizing || remainingSeconds <= 0}>Berikutnya →</Button></div>
         </Card>
-        <Card className="exam-question-list"><div className="exam-list-heading"><h3>Nomor soal</h3><span>{answeredCount}/{questions.length} dijawab</span></div><div className="exam-number-grid">{questions.map((question, index) => <button key={question.question_id} type="button" disabled={finalizing || remainingSeconds <= 0} className={`exam-number ${index === currentIndex ? 'is-current' : ''} ${answers[question.question_id] ? 'is-answered' : ''}`} aria-label={`Soal ${question.question_order}${answers[question.question_id] ? ', sudah dijawab' : ', belum dijawab'}`} aria-current={index === currentIndex ? 'step' : undefined} onClick={() => setCurrentIndex(index)}>{question.question_order}</button>)}</div><p className="exam-list-legend"><span className="exam-legend-dot is-answered" />Sudah dijawab <span className="exam-legend-dot" />Belum dijawab</p></Card>
+        <Card className="exam-question-list"><div className="exam-list-heading"><h3>Nomor soal</h3><span>{answeredCount}/{questions.length} dijawab</span></div><div className="exam-number-grid">{questions.map((question, index) => <button key={question.question_id} type="button" disabled={finalizing || remainingSeconds <= 0} className={`exam-number ${index === currentIndex ? 'is-current' : ''} ${answers[question.question_id] ? 'is-answered' : ''} ${flagged[question.question_id] ? 'is-flagged' : ''}`} aria-label={`Soal ${question.question_order}${answers[question.question_id] ? ', sudah dijawab' : ', belum dijawab'}${flagged[question.question_id] ? ', ragu-ragu' : ''}`} aria-current={index === currentIndex ? 'step' : undefined} onClick={() => setCurrentIndex(index)}>{question.question_order}</button>)}</div><p className="exam-list-legend"><span className="exam-legend-dot is-answered" />Sudah dijawab <span className="exam-legend-dot is-flagged" />Ragu-ragu <span className="exam-legend-dot" />Belum dijawab</p></Card>
       </>}
     </div>
+    {confirmSubmitOpen && (
+      <ConfirmModal
+        title="Kumpulkan Try Out?"
+        description="Setelah dikumpulkan, jawaban tidak dapat diubah lagi."
+        confirmLabel={finalizing ? 'Mengumpulkan…' : 'Ya, Kumpulkan'}
+        cancelLabel="Kembali mengerjakan"
+        confirmVariant="danger"
+        busy={finalizing}
+        onConfirm={() => void confirmFinalize()}
+        onClose={() => setConfirmSubmitOpen(false)}
+      >
+        <div className="exam-confirm-summary">
+          <div><span>Sudah dijawab</span><strong>{answeredCount} soal</strong></div>
+          <div><span>Ragu-ragu</span><strong>{flaggedCount} soal</strong></div>
+          <div><span>Belum dijawab</span><strong>{unansweredCount} soal</strong></div>
+        </div>
+      </ConfirmModal>
+    )}
   </DashboardLayout>;
 }

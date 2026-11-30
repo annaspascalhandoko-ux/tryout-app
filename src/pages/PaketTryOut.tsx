@@ -1,18 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { DashboardLayout } from '../components/DashboardLayout';
-import { Badge, Button, Card, EmptyState, Feedback, Icon, Input, Modal, Skeleton, Textarea } from '../components/ui';
-import { useAuth } from '../contexts/AuthContext';
+import { Badge, Button, Card, ConfirmModal, EmptyState, Feedback, Icon, Input, Modal, Skeleton, Textarea, Toast } from '../components/ui';
+import { useAuth } from '../contexts/auth-context';
 import { supabase } from '../lib/supabase';
 
 interface Subject { id: number; name: string }
 interface Question { id: number; subject_id: number; question: string; weight: number }
-interface Tryout { id: number; guru_id: string; subject_id: number; title: string; description: string | null; duration: number; start_at: string | null; end_at: string | null; status: 'draft' | 'published' | 'closed'; created_at: string }
+interface Tryout { id: number; guru_id: string; subject_id: number; title: string; description: string | null; duration: number; start_at: string | null; end_at: string | null; status: 'draft' | 'published' | 'closed'; shuffle_questions?: boolean; created_at: string }
 interface TryoutQuestion { id: number; tryout_id: number; question_id: number; question_order: number }
-interface PackageForm { title: string; description: string; subject_id: string; duration: string; start_at: string; end_at: string }
+interface PackageForm { title: string; description: string; subject_id: string; duration: string; start_at: string; end_at: string; shuffle_questions: boolean }
 type PackageStep = 'details' | 'questions' | 'review';
 
-const blankForm: PackageForm = { title: '', description: '', subject_id: '', duration: '60', start_at: '', end_at: '' };
+const blankForm: PackageForm = { title: '', description: '', subject_id: '', duration: '60', start_at: '', end_at: '', shuffle_questions: false };
 const messageOf = (error: unknown) => error instanceof Error ? error.message : 'Terjadi kesalahan yang tidak terduga.';
 const toLocalInput = (value: string | null) => {
   if (!value) return '';
@@ -33,10 +33,13 @@ export default function PaketTryOut() {
   const [notice, setNotice] = useState('');
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Tryout | null>(null);
+  const [packageToDelete, setPackageToDelete] = useState<Tryout | null>(null);
   const [form, setForm] = useState<PackageForm>(blankForm);
   const [selected, setSelected] = useState<number[]>([]);
   const [step, setStep] = useState<PackageStep>('details');
   const [questionSearch, setQuestionSearch] = useState('');
+  const [packageSearch, setPackageSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'draft' | 'published' | 'closed'>('all');
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
@@ -52,7 +55,7 @@ export default function PaketTryOut() {
     setLoading(true); setPageError('');
     try {
       const [packageResult, subjectResult, questionResult, linkResult] = await Promise.all([
-        supabase.from('tryouts').select('id,guru_id,subject_id,title,description,duration,start_at,end_at,status,created_at').eq('guru_id', user.id).order('created_at', { ascending: false }),
+        supabase.from('tryouts').select('id,guru_id,subject_id,title,description,duration,start_at,end_at,status,shuffle_questions,created_at').eq('guru_id', user.id).order('created_at', { ascending: false }),
         supabase.from('subjects').select('id,name').order('name'),
         supabase.from('questions').select('id,subject_id,question,weight').eq('guru_id', user.id).order('created_at', { ascending: false }),
         supabase.from('tryout_questions').select('id,tryout_id,question_id,question_order').order('question_order'),
@@ -68,9 +71,15 @@ export default function PaketTryOut() {
       setLinks(((linkResult.data ?? []) as TryoutQuestion[]).filter((link) => ownPackageIds.has(link.tryout_id)));
     } catch (error) { setPageError(`Data paket try out gagal dimuat: ${messageOf(error)}`); }
     finally { setLoading(false); }
-  }, [user?.id]);
+  }, [user]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) void load();
+    });
+    return () => { active = false; };
+  }, [load]);
   const logout = async () => { await supabase.auth.signOut(); navigate('/login'); };
   const subjectMap = useMemo(() => new Map(subjects.map((subject) => [subject.id, subject.name])), [subjects]);
   const questionMap = useMemo(() => new Map(questions.map((question) => [question.id, question])), [questions]);
@@ -85,7 +94,7 @@ export default function PaketTryOut() {
 
   const startCreate = () => { setEditing(null); setForm({ ...blankForm, subject_id: subjects.length === 1 ? String(subjects[0].id) : '' }); setSelected([]); setStep('details'); setQuestionSearch(''); setFormError(''); setNotice(''); setOpen(true); };
   const startEdit = async (item: Tryout, openForPublishReview = false) => {
-    setEditing(item); setForm({ title: item.title, description: item.description ?? '', subject_id: String(item.subject_id), duration: String(item.duration), start_at: toLocalInput(item.start_at), end_at: toLocalInput(item.end_at) });
+    setEditing(item); setForm({ title: item.title, description: item.description ?? '', subject_id: String(item.subject_id), duration: String(item.duration), start_at: toLocalInput(item.start_at), end_at: toLocalInput(item.end_at), shuffle_questions: Boolean(item.shuffle_questions) });
     setStep('details'); setQuestionSearch(''); setFormError(''); setNotice('');
     try {
       const { data, error } = await supabase.from('tryout_questions').select('question_id,question_order').eq('tryout_id', item.id).order('question_order');
@@ -143,7 +152,7 @@ export default function PaketTryOut() {
     const validation = validate(publish); if (validation) { setFormError(validation); return; }
     setSaving(true);
     try {
-      const payload = { guru_id: user.id, subject_id: Number(form.subject_id), title: form.title.trim(), description: form.description.trim() || null, duration: Number(form.duration), start_at: form.start_at ? new Date(form.start_at).toISOString() : null, end_at: form.end_at ? new Date(form.end_at).toISOString() : null, status: publish ? 'published' : editing?.status ?? 'draft' };
+      const payload = { guru_id: user.id, subject_id: Number(form.subject_id), title: form.title.trim(), description: form.description.trim() || null, duration: Number(form.duration), start_at: form.start_at ? new Date(form.start_at).toISOString() : null, end_at: form.end_at ? new Date(form.end_at).toISOString() : null, status: publish ? 'published' : editing?.status ?? 'draft', shuffle_questions: form.shuffle_questions };
       let tryoutId = editing?.id;
       if (editing) {
         const { error } = await supabase.from('tryouts').update(payload).eq('id', editing.id).eq('guru_id', user.id);
@@ -167,11 +176,10 @@ export default function PaketTryOut() {
     finally { setSaving(false); }
   };
 
-  const deletePackage = async (item: Tryout) => {
-    const confirmed = window.confirm(
-      `Hapus paket “${item.title}”? Relasi soal di paket ini akan dihapus, tetapi soal tetap tersimpan di Bank Soal. Tindakan ini tidak dapat dibatalkan.`,
-    );
-    if (!confirmed) return;
+  const confirmDeletePackage = async () => {
+    if (!packageToDelete) return;
+    const item = packageToDelete;
+    setPackageToDelete(null);
     if (!user?.id) { setPageError('Sesi Guru tidak ditemukan. Silakan masuk kembali.'); return; }
 
     setDeletingId(item.id);
@@ -199,22 +207,50 @@ export default function PaketTryOut() {
 
   return <DashboardLayout role="guru" name={profile?.nama} title="Paket Try Out" onLogout={() => void logout()}>
     <div className="dashboard-page tryout-page">
-      {notice && <Feedback tone="success">{notice}</Feedback>}
+      <Toast message={notice} onClose={() => setNotice('')} />
       {pageError && <Feedback>{pageError}</Feedback>}
       <section className="question-page-heading"><div><span className="eyebrow">PENGELOLAAN EVALUASI</span><h2>Paket Try Out</h2><p>Susun paket dari soal yang sudah ada di Bank Soal dan atur jadwalnya.</p></div><Button onClick={startCreate} disabled={!subjects.length}><Icon name="plus" size={17} /> Buat Paket</Button></section>
       {!subjects.length && !loading && <Feedback>Tambahkan mata pelajaran terlebih dahulu sebelum membuat paket.</Feedback>}
+      {packages.length > 0 && (
+        <Card className="question-tools">
+          <label className="question-search" htmlFor="package-search">
+            <Icon name="search" size={18} />
+            <input id="package-search" type="search" value={packageSearch} onChange={(event) => setPackageSearch(event.target.value)} placeholder="Cari nama paket tryout…" />
+          </label>
+          <label className="question-filter" htmlFor="package-status-filter">
+            <span>Status</span>
+            <select id="package-status-filter" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as 'all' | 'draft' | 'published' | 'closed')}>
+              <option value="all">Semua status</option>
+              <option value="published">Published</option>
+              <option value="draft">Draft</option>
+              <option value="closed">Ditutup</option>
+            </select>
+          </label>
+        </Card>
+      )}
       {loading ? <div className="tryout-list">{[0, 1, 2].map((n) => <Card key={n} className="tryout-skeleton"><Skeleton className="skeleton-line skeleton-short" /><Skeleton className="skeleton-line" /></Card>)}</div>
         : pageError && !packages.length ? <Card className="subjects-empty-card"><EmptyState icon="clock" title="Paket belum dapat dimuat" description={pageError} action={<Button variant="secondary" onClick={() => void load()}>Coba lagi</Button>} /></Card>
           : packages.length === 0 ? <Card className="subjects-empty-card"><EmptyState icon="clipboard" title="Belum ada paket try out" description="Buat paket pertama dengan memilih soal dari Bank Soal." action={<Button onClick={startCreate} disabled={!subjects.length}><Icon name="plus" size={16} /> Buat Paket</Button>} /></Card>
-            : <div className="tryout-list">{packages.map((item) => {
+            : (() => {
+              const q = packageSearch.trim().toLocaleLowerCase('id');
+              const visiblePackages = packages.filter((item) => {
+                const matchText = !q || item.title.toLocaleLowerCase('id').includes(q) || (subjectMap.get(item.subject_id) ?? '').toLocaleLowerCase('id').includes(q);
+                const matchStatus = statusFilter === 'all' || item.status === statusFilter;
+                return matchText && matchStatus;
+              });
+              if (visiblePackages.length === 0) {
+                return <Card className="subjects-empty-card"><EmptyState icon="search" title="Paket tidak ditemukan" description="Coba ubah kata pencarian atau filter status." /></Card>;
+              }
+              return <div className="tryout-list">{visiblePackages.map((item) => {
               const count = links.filter((link) => link.tryout_id === item.id).length;
               const tone = item.status === 'published' ? 'success' : item.status === 'closed' ? 'warning' : 'neutral';
               return <Card className="tryout-card" key={item.id}>
-                <div className="tryout-card-head"><div><Badge tone={tone}>{item.status === 'published' ? 'Published' : item.status === 'closed' ? 'Ditutup' : 'Draft'}</Badge><span className="tryout-subject"><Icon name="book" size={14} /> {subjectMap.get(item.subject_id) ?? 'Mata pelajaran'}</span></div><div className="tryout-actions"><Button variant="secondary" onClick={() => void startEdit(item)}><Icon name="edit" size={15} /> Edit</Button>{item.status === 'draft' && <Button onClick={() => void startEdit(item, true)}>Periksa &amp; publish</Button>}<Button variant="danger" className="tryout-delete-button" onClick={() => void deletePackage(item)} disabled={deletingId === item.id}>{deletingId === item.id ? 'Menghapus…' : <><Icon name="trash" size={15} /> Hapus</>}</Button></div></div>
+                <div className="tryout-card-head"><div><Badge tone={tone}>{item.status === 'published' ? 'Published' : item.status === 'closed' ? 'Ditutup' : 'Draft'}</Badge><span className="tryout-subject"><Icon name="book" size={14} /> {subjectMap.get(item.subject_id) ?? 'Mata pelajaran'}</span></div><div className="tryout-actions"><Button variant="secondary" onClick={() => void startEdit(item)}><Icon name="edit" size={15} /> Edit</Button>{item.status === 'draft' && <Button onClick={() => void startEdit(item, true)}>Periksa &amp; publish</Button>}<Button variant="danger" className="tryout-delete-button" onClick={() => setPackageToDelete(item)} disabled={deletingId === item.id}>{deletingId === item.id ? 'Menghapus…' : <><Icon name="trash" size={15} /> Hapus</>}</Button></div></div>
                 <h3>{item.title}</h3>{item.description && <p className="tryout-description">{item.description}</p>}
                 <div className="tryout-meta"><span><Icon name="clock" size={15} /> {item.duration} menit</span><span><Icon name="clipboard" size={15} /> {count} soal</span><span>{item.start_at ? new Date(item.start_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : 'Belum dijadwalkan'} – {item.end_at ? new Date(item.end_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : 'Belum dijadwalkan'}</span></div>
               </Card>;
-            })}</div>}
+            })}</div>;
+            })()}
     </div>
     {open && <Modal title={editing ? 'Edit Paket Try Out' : 'Buat Paket Try Out'} onClose={closeModal}>
       <ol className="tryout-progress" aria-label="Tahap pembuatan paket">
@@ -229,6 +265,10 @@ export default function PaketTryOut() {
           <Textarea label="Deskripsi (opsional)" id="tryout-description" value={form.description} onChange={(event) => setForm((v) => ({ ...v, description: event.target.value }))} rows={2} placeholder="Keterangan singkat untuk siswa" />
           <div className="tryout-fields-row"><div className="field"><label htmlFor="tryout-subject">Mata pelajaran</label><select id="tryout-subject" value={form.subject_id} onChange={(event) => { const subjectId = event.target.value; setForm((v) => ({ ...v, subject_id: subjectId })); setSelected((current) => current.filter((id) => String(questionMap.get(id)?.subject_id) === subjectId)); }}><option value="">Pilih mata pelajaran</option>{subjects.map((subject) => <option value={subject.id} key={subject.id}>{subject.name}</option>)}</select></div><Input label="Durasi (menit)" id="tryout-duration" type="number" min="1" step="1" value={form.duration} onChange={(event) => setForm((v) => ({ ...v, duration: event.target.value }))} /></div>
           <section className="tryout-schedule"><div><h3>Jadwal</h3><p>Opsional untuk draft. Wajib dilengkapi sebelum publish.</p></div><div className="tryout-fields-row"><Input label="Mulai" id="tryout-start" type="datetime-local" value={form.start_at} onChange={(event) => setForm((v) => ({ ...v, start_at: event.target.value }))} /><Input label="Selesai" id="tryout-end" type="datetime-local" value={form.end_at} onChange={(event) => setForm((v) => ({ ...v, end_at: event.target.value }))} /></div></section>
+          <label className="tryout-shuffle-toggle">
+            <input type="checkbox" checked={form.shuffle_questions} onChange={(event) => setForm((v) => ({ ...v, shuffle_questions: event.target.checked }))} />
+            <span>Acak urutan soal untuk setiap peserta</span>
+          </label>
         </section>}
 
         {step === 'questions' && <section className="tryout-step-content">
@@ -259,5 +299,15 @@ export default function PaketTryOut() {
         </div>
       </div>
     </Modal>}
+    {packageToDelete && (
+      <ConfirmModal
+        title="Hapus paket try out?"
+        description={`Hapus paket “${packageToDelete.title}”? Relasi soal di paket ini akan dihapus, tetapi soal tetap tersimpan di Bank Soal.`}
+        confirmLabel="Ya, Hapus"
+        busy={deletingId === packageToDelete.id}
+        onConfirm={() => void confirmDeletePackage()}
+        onClose={() => setPackageToDelete(null)}
+      />
+    )}
   </DashboardLayout>;
 }

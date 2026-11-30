@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { DashboardLayout } from '../components/DashboardLayout';
-import { Badge, Card, EmptyState, LoadingState } from '../components/ui';
-import { useAuth } from '../contexts/AuthContext';
+import { MathText } from '../components/MathText';
+import { Badge, Button, Card, EmptyState, Icon, LoadingState } from '../components/ui';
+import { useAuth } from '../contexts/auth-context';
 import { supabase } from '../lib/supabase';
 import './SiswaResults.css';
 
@@ -22,6 +23,24 @@ type ExamResult = {
   score: number;
 };
 
+type ReviewItem = {
+  question_id: number;
+  question_order: number;
+  question_text: string;
+  options: Record<string, string>;
+  correct_key: string;
+  student_answer: string | null;
+  is_correct: boolean;
+  weight: number;
+  explanation: string | null;
+};
+
+type RankInfo = {
+  rank: number;
+  total_participants: number;
+  average_score: number | null;
+};
+
 const dateTime = (value: string) => new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
 const formatDuration = (value: string) => {
   const match = value.match(/^(?:(\d+) days? )?(\d+):(\d{2}):(\d{2})(?:\.(\d+))?$/);
@@ -36,43 +55,138 @@ export default function SiswaExamResult() {
   const { sessionId } = useParams();
   const { profile } = useAuth();
   const [result, setResult] = useState<ExamResult | null>(null);
+  const [review, setReview] = useState<ReviewItem[]>([]);
+  const [images, setImages] = useState<Record<number, string>>({});
+  const [rankInfo, setRankInfo] = useState<RankInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
     if (!sessionId || !/^\d+$/.test(sessionId)) {
       setResult(null);
+      setReview([]);
       setError('Hasil tidak ditemukan atau belum tersedia.');
       setLoading(false);
       return;
     }
-    const { data, error: rpcError } = await supabase.rpc('get_student_exam_result', { p_session_id: Number(sessionId) });
-    if (rpcError) {
-      if (import.meta.env.DEV) console.error('[SiswaExamResult.load]', { code: rpcError.code, message: rpcError.message, details: rpcError.details, hint: rpcError.hint });
+    const id = Number(sessionId);
+    const [resultRes, reviewRes, imagesRes, rankRes] = await Promise.all([
+      supabase.rpc('get_student_exam_result', { p_session_id: id }),
+      supabase.rpc('get_student_exam_review', { p_session_id: id }),
+      supabase.rpc('get_student_question_images', { p_session_id: id }),
+      supabase.rpc('get_student_exam_rank', { p_session_id: id }),
+    ]);
+    if (resultRes.error) {
+      if (import.meta.env.DEV) console.error('[SiswaExamResult.load]', { code: resultRes.error.code, message: resultRes.error.message });
       setError('Hasil belum dapat dimuat atau belum tersedia. Coba lagi.');
       setResult(null);
+      setReview([]);
+      setImages({});
+      setRankInfo(null);
     } else {
       setError('');
-      setResult(((data ?? []) as ExamResult[])[0] ?? null);
+      setResult(((resultRes.data ?? []) as ExamResult[])[0] ?? null);
+      setReview(reviewRes.error ? [] : ((reviewRes.data ?? []) as ReviewItem[]));
+      const imageRows = imagesRes.error ? [] : ((imagesRes.data ?? []) as Array<{ question_id: number; image_url: string }>);
+      setImages(Object.fromEntries(imageRows.map((row) => [row.question_id, row.image_url])));
+      setRankInfo(rankRes.error ? null : (((rankRes.data ?? []) as RankInfo[])[0] ?? null));
     }
     setLoading(false);
   }, [sessionId]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) void load();
+    });
+    return () => { active = false; };
+  }, [load]);
 
-  return <DashboardLayout role="siswa" name={profile?.nama} title="Hasil Tryout" onLogout={() => void supabase.auth.signOut()}>
-    <div className="dashboard-page results-page">
-      <Link className="student-back-link" to="/siswa/hasil">← Kembali ke riwayat</Link>
-      {loading ? <LoadingState label="Memuat hasil…" /> : error ? <Card><EmptyState icon="check" title="Hasil belum tersedia" description={error} action={<Link className="button button-secondary" to="/siswa/hasil">Kembali ke riwayat</Link>} /></Card> : !result ? <Card><EmptyState icon="check" title="Hasil belum tersedia" description="Hasil akan muncul setelah tryout dikumpulkan." action={<Link className="button button-secondary" to="/siswa/hasil">Kembali ke riwayat</Link>} /></Card> : <>
-        <div className="results-heading"><div><span className="eyebrow">RINGKASAN PENGERJAAN</span><h2>{result.tryout_title}</h2><p>{result.subject_name || 'Mata pelajaran'} · Dikumpulkan {dateTime(result.submitted_at)}</p></div><Badge tone={result.status === 'auto_submitted' ? 'warning' : 'success'}>{result.status === 'auto_submitted' ? 'Dikumpulkan otomatis' : 'Dikumpulkan'}</Badge></div>
-        <Card className="result-score-card"><span>Skor</span><strong>{Number(result.score)}</strong><small>dari {result.total_questions} soal</small></Card>
-        <div className="result-stat-grid">
-          <Card><span>Benar</span><strong>{result.correct_count}</strong></Card>
-          <Card><span>Salah</span><strong>{result.wrong_count}</strong></Card>
-          <Card><span>Belum dijawab</span><strong>{result.unanswered_count}</strong></Card>
-        </div>
-        <Card className="result-meta"><div><span>Mulai</span><strong>{dateTime(result.started_at)}</strong></div><div><span>Selesai</span><strong>{dateTime(result.submitted_at)}</strong></div><div><span>Waktu pengerjaan</span><strong>{formatDuration(result.duration)}</strong></div></Card>
-      </>}
-    </div>
-  </DashboardLayout>;
+  return (
+    <DashboardLayout role="siswa" name={profile?.nama} title="Hasil Tryout" onLogout={() => void supabase.auth.signOut()}>
+      <div className="dashboard-page results-page">
+        <Link className="student-back-link" to="/siswa/hasil">← Kembali ke riwayat</Link>
+        {loading ? <LoadingState label="Memuat hasil…" /> : error ? <Card><EmptyState icon="check" title="Hasil belum tersedia" description={error} action={<Link className="button button-secondary" to="/siswa/hasil">Kembali ke riwayat</Link>} /></Card> : !result ? <Card><EmptyState icon="check" title="Hasil belum tersedia" description="Hasil akan muncul setelah tryout dikumpulkan." action={<Link className="button button-secondary" to="/siswa/hasil">Kembali ke riwayat</Link>} /></Card> : <>
+          <div className="results-heading">
+            <div><span className="eyebrow">RINGKASAN PENGERJAAN</span><h2>{result.tryout_title}</h2><p>{result.subject_name || 'Mata pelajaran'} · Dikumpulkan {dateTime(result.submitted_at)}</p></div>
+            <div className="results-heading-actions">
+              <Badge tone={result.status === 'auto_submitted' ? 'warning' : 'success'}>{result.status === 'auto_submitted' ? 'Dikumpulkan otomatis' : 'Dikumpulkan'}</Badge>
+              <Button type="button" variant="secondary" className="no-print" onClick={() => window.print()}><Icon name="clipboard" size={15} /> Cetak / PDF</Button>
+            </div>
+          </div>
+          <Card className="result-score-card">
+            <span>Skor Akhir</span>
+            <strong>{Number(result.score)}</strong>
+            <small>dari {result.total_questions} soal · Akurasi {result.total_questions ? Math.round((result.correct_count / result.total_questions) * 100) : 0}%</small>
+            {rankInfo && rankInfo.total_participants > 0 && (
+              <small>Peringkat #{rankInfo.rank} dari {rankInfo.total_participants} peserta{rankInfo.average_score !== null ? ` · Rata-rata ${Number(rankInfo.average_score)}` : ''}</small>
+            )}
+            {(() => {
+              const acc = result.total_questions ? Math.round((result.correct_count / result.total_questions) * 100) : 0;
+              const achievements: string[] = [];
+              if (acc === 100) achievements.push('Akurasi Sempurna 100%');
+              else if (acc >= 80) achievements.push('Akurasi Tinggi');
+              if (rankInfo && rankInfo.rank === 1 && rankInfo.total_participants >= 1) achievements.push('Peringkat #1');
+              else if (rankInfo && rankInfo.rank <= 3 && rankInfo.total_participants >= 3) achievements.push('Peringkat 3 Besar');
+              if (!achievements.length) return null;
+              return (
+                <div className="result-achievements" aria-label="Pencapaian">
+                  {achievements.map((label) => <Badge key={label} tone="success"><Icon name="check" size={12} /> {label}</Badge>)}
+                </div>
+              );
+            })()}
+          </Card>
+          <div className="result-stat-grid">
+            <Card><span>Benar</span><strong>{result.correct_count}</strong></Card>
+            <Card><span>Salah</span><strong>{result.wrong_count}</strong></Card>
+            <Card><span>Belum dijawab</span><strong>{result.unanswered_count}</strong></Card>
+          </div>
+          <Card className="result-meta"><div><span>Mulai</span><strong>{dateTime(result.started_at)}</strong></div><div><span>Selesai</span><strong>{dateTime(result.submitted_at)}</strong></div><div><span>Waktu pengerjaan</span><strong>{formatDuration(result.duration)}</strong></div></Card>
+
+          {review.length > 0 && (
+            <section className="result-review-section">
+              <div className="section-heading"><div><span className="eyebrow">EVALUASI BUTIR SOAL</span><h2>Pembahasan &amp; kunci jawaban</h2><p>Bandingkan jawabanmu dengan kunci jawaban yang benar.</p></div></div>
+              <div className="result-review-list">
+                {review.map((item) => (
+                  <Card className="result-review-card" key={item.question_id}>
+                    <div className="result-review-head">
+                      <span className="question-number">SOAL {String(item.question_order).padStart(2, '0')} · BOBOT {item.weight}</span>
+                      <Badge tone={!item.student_answer ? 'neutral' : item.is_correct ? 'success' : 'warning'}>
+                        {!item.student_answer ? 'Tidak dijawab' : item.is_correct ? 'Benar' : 'Salah'}
+                      </Badge>
+                    </div>
+                    <h3 className="result-review-question"><MathText text={item.question_text} /></h3>
+                    {images[item.question_id] && <img src={images[item.question_id]} alt={`Ilustrasi soal ${item.question_order}`} className="question-image" />}
+                    <div className="question-options">
+                      {(['A', 'B', 'C', 'D'] as const).map((key) => {
+                        const isCorrectKey = item.correct_key === key;
+                        const isStudentChoice = item.student_answer === key;
+                        return (
+                          <div
+                            key={key}
+                            className={`question-option${isCorrectKey ? ' is-correct' : ''}${isStudentChoice && !isCorrectKey ? ' is-wrong-choice' : ''}`}
+                          >
+                            <span className="question-option-key">{key}</span>
+                            <span><MathText text={item.options?.[key] ?? '—'} /></span>
+                            {isCorrectKey && <span className="correct-mark"><Icon name="check" size={13} /> Kunci</span>}
+                            {isStudentChoice && !isCorrectKey && <span className="wrong-mark">Jawabanmu</span>}
+                          </div>
+                        );
+                      })}
+                    </div>
+                    {item.explanation && (
+                      <div className="result-explanation">
+                        <strong>Pembahasan</strong>
+                        <p><MathText text={item.explanation} /></p>
+                      </div>
+                    )}
+                  </Card>
+                ))}
+              </div>
+            </section>
+          )}
+        </>}
+      </div>
+    </DashboardLayout>
+  );
 }

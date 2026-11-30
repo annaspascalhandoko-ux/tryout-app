@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
-import { useAuth } from '../contexts/AuthContext';
+import { useAuth } from '../contexts/auth-context';
 import { DashboardLayout } from '../components/DashboardLayout';
-import { Badge, Button, Card, EmptyState, Feedback, Icon, Input, Modal, Skeleton, Textarea } from '../components/ui';
+import { Badge, Button, Card, ConfirmModal, EmptyState, Feedback, Icon, Input, Modal, Skeleton, Textarea, Toast } from '../components/ui';
+import { subjectIconName } from '../lib/subject-icon';
 
 interface Subject {
   id: number;
@@ -22,6 +23,7 @@ export default function GuruDashboard() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [subjectToDelete, setSubjectToDelete] = useState<Subject | null>(null);
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -41,7 +43,13 @@ export default function GuruDashboard() {
     setLoading(false);
   }, []);
 
-  useEffect(() => { void loadSubjects(); }, [loadSubjects]);
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) void loadSubjects();
+    });
+    return () => { active = false; };
+  }, [loadSubjects]);
 
   useEffect(() => {
     if (location.hash === '#subjects') {
@@ -106,8 +114,10 @@ export default function GuruDashboard() {
     setIsFormOpen(true);
   };
 
-  const handleDelete = async (subject: Subject) => {
-    if (!window.confirm(`Hapus mata pelajaran “${subject.name}”? Tindakan ini tidak dapat dibatalkan.`)) return;
+  const confirmDelete = async () => {
+    if (!subjectToDelete) return;
+    const subject = subjectToDelete;
+    setSubjectToDelete(null);
     setDeletingId(subject.id);
     setError('');
     setNotice('');
@@ -124,11 +134,19 @@ export default function GuruDashboard() {
 
   return <DashboardLayout role="guru" name={profile?.nama} title={isSubjectsPage ? 'Mata Pelajaran' : 'Dashboard'} onLogout={() => void handleLogout()}>
     <div className="dashboard-page">
-      {notice && <Feedback tone="success">{notice}</Feedback>}
+      <Toast message={notice} onClose={() => setNotice('')} />
       {!isSubjectsPage && <>
         <section className="welcome-banner">
-          <div className="welcome-copy"><Badge tone="primary"><Icon name="sparkle" size={13} /> RUANG KERJA GURU</Badge><h2>Selamat datang kembali, {profile?.nama || 'Guru'} <span aria-hidden="true">✦</span></h2><p>Ruang belajar dan evaluasi siswa dimulai dari sini. Atur materi dan siapkan pengalaman belajar terbaik.</p><Link className="welcome-link" to="/guru#subjects">Lihat mata pelajaran <Icon name="arrow" size={16} /></Link></div>
-          <div className="welcome-art" aria-hidden="true"><div className="art-orbit art-orbit-one" /><div className="art-orbit art-orbit-two" /><div className="art-paper"><span /><span /><span /><b>✦</b></div><span className="art-star art-star-one">✦</span><span className="art-star art-star-two">✳</span></div>
+          <div className="welcome-copy">
+            <Badge tone="primary">RUANG KERJA GURU</Badge>
+            <h2>Selamat datang kembali, <span>{profile?.nama || 'Guru'}</span></h2>
+            <p>Ruang evaluasi dan persiapan tryout siswa dimulai dari sini. Kelola mata pelajaran, susun bank soal, dan pantau hasil peserta.</p>
+            <Link className="welcome-link" to="/guru#subjects">Kelola mata pelajaran <Icon name="arrow" size={16} /></Link>
+          </div>
+          <div className="welcome-meta-panel" aria-label="Ringkasan cepat">
+            <div className="welcome-meta-tile"><span>Mata Pelajaran</span><strong>{loading ? '—' : subjects.length.toString().padStart(2, '0')}</strong></div>
+            <div className="welcome-meta-tile"><span>Status Akun</span><strong>Pengajar</strong></div>
+          </div>
         </section>
 
         <div className="section-heading dashboard-section-heading"><div><span className="eyebrow">RINGKASAN</span><h2>Gambaran ruang kerja</h2></div></div>
@@ -149,7 +167,7 @@ export default function GuruDashboard() {
         {loading ? <div className="subject-card-grid" aria-label="Memuat mata pelajaran"><Card className="subject-skeleton-card"><Skeleton className="skeleton-icon" /><Skeleton className="skeleton-line skeleton-short" /><Skeleton className="skeleton-line" /><Skeleton className="skeleton-line skeleton-medium" /></Card><Card className="subject-skeleton-card"><Skeleton className="skeleton-icon" /><Skeleton className="skeleton-line skeleton-short" /><Skeleton className="skeleton-line" /><Skeleton className="skeleton-line skeleton-medium" /></Card></div>
           : error && subjects.length === 0 ? <Card className="subjects-empty-card"><EmptyState icon="clock" title="Mata pelajaran belum dapat dimuat" description={error} action={<Button variant="secondary" onClick={() => void loadSubjects()}>Coba lagi</Button>} /></Card>
           : subjects.length === 0 ? <Card className="subjects-empty-card"><EmptyState icon="book" title="Belum ada mata pelajaran" description="Mulai dengan menambahkan mata pelajaran pertama untuk mengatur materi belajarmu." action={<Button onClick={openAddForm}><Icon name="plus" size={16} /> Tambah Mata Pelajaran</Button>} /></Card>
-            : <div className="subject-card-grid">{subjects.map((subject, index) => <Card className="subject-card" key={subject.id}><div className="subject-card-top"><span className={`subject-card-icon subject-color-${index % 4}`}><Icon name="book" size={21} /></span><button className="subject-menu-button" type="button" aria-label={`Aksi untuk ${subject.name}`} onClick={() => handleEdit(subject)}><Icon name="edit" size={17} /></button></div><span className="subject-card-kicker">MATA PELAJARAN {String(index + 1).padStart(2, '0')}</span><h3>{subject.name}</h3><p className="subject-description">{subject.description || 'Belum ada deskripsi untuk mata pelajaran ini.'}</p><div className="subject-card-footer"><Badge tone="primary">Materi</Badge><div className="subject-card-actions"><Button variant="ghost" className="subject-action" onClick={() => handleEdit(subject)} aria-label={`Edit ${subject.name}`}><Icon name="edit" size={16} /> Edit</Button><Button variant="ghost" className="subject-action subject-action-delete" onClick={() => void handleDelete(subject)} disabled={deletingId === subject.id} aria-label={`Hapus ${subject.name}`}><Icon name="trash" size={16} />{deletingId === subject.id ? 'Menghapus…' : 'Hapus'}</Button></div></div></Card>)}</div>}
+            : <div className="subject-card-grid">{subjects.map((subject, index) => <Card className="subject-card" key={subject.id}><div className="subject-card-top"><span className={`subject-card-icon subject-color-${index % 4}`}><Icon name={subjectIconName(subject.name)} size={21} /></span><button className="subject-menu-button" type="button" aria-label={`Aksi untuk ${subject.name}`} onClick={() => handleEdit(subject)}><Icon name="edit" size={17} /></button></div><span className="subject-card-kicker">MATA PELAJARAN {String(index + 1).padStart(2, '0')}</span><h3>{subject.name}</h3><p className="subject-description">{subject.description || 'Belum ada deskripsi untuk mata pelajaran ini.'}</p><div className="subject-card-footer"><Badge tone="primary">Materi</Badge><div className="subject-card-actions"><Button variant="ghost" className="subject-action" onClick={() => handleEdit(subject)} aria-label={`Edit ${subject.name}`}><Icon name="edit" size={16} /> Edit</Button><Button variant="ghost" className="subject-action subject-action-delete" onClick={() => setSubjectToDelete(subject)} disabled={deletingId === subject.id} aria-label={`Hapus ${subject.name}`}><Icon name="trash" size={16} />{deletingId === subject.id ? 'Menghapus…' : 'Hapus'}</Button></div></div></Card>)}</div>}
       </section>
     </div>
 
@@ -163,5 +181,15 @@ export default function GuruDashboard() {
         <div className="modal-actions"><Button variant="secondary" type="button" onClick={resetForm}>Batal</Button><Button type="submit" disabled={saving}>{saving ? 'Menyimpan…' : editingId === null ? 'Tambah Mata Pelajaran' : 'Simpan Perubahan'}</Button></div>
       </form>
     </Modal>}
+    {subjectToDelete && (
+      <ConfirmModal
+        title="Hapus mata pelajaran?"
+        description={`Hapus mata pelajaran “${subjectToDelete.name}”? Tindakan ini tidak dapat dibatalkan.`}
+        confirmLabel="Ya, Hapus"
+        busy={deletingId === subjectToDelete.id}
+        onConfirm={() => void confirmDelete()}
+        onClose={() => setSubjectToDelete(null)}
+      />
+    )}
   </DashboardLayout>;
 }

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { DashboardLayout } from '../components/DashboardLayout';
 import { Badge, Button, Card, EmptyState, Feedback, Icon, LoadingState } from '../components/ui';
-import { useAuth } from '../contexts/AuthContext';
+import { useAuth } from '../contexts/auth-context';
 import { supabase } from '../lib/supabase';
 
 type Tryout = {
@@ -64,7 +64,13 @@ export default function SiswaTryoutDetail() {
     setLoading(false);
   }, [id, user]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) void load();
+    });
+    return () => { active = false; };
+  }, [load]);
 
   const start = async () => {
     if (!item || !user || starting) return;

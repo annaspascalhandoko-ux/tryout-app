@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { DashboardLayout } from '../components/DashboardLayout';
 import { Badge, Card, EmptyState, LoadingState } from '../components/ui';
-import { useAuth } from '../contexts/AuthContext';
+import { useAuth } from '../contexts/auth-context';
 import { supabase } from '../lib/supabase';
 import './SiswaResults.css';
 
@@ -35,17 +35,49 @@ export default function SiswaExamHistory() {
     }
     setLoading(false);
   }, []);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) void load();
+    });
+    return () => { active = false; };
+  }, [load]);
 
   return <DashboardLayout role="siswa" name={profile?.nama} title="Riwayat Hasil" onLogout={() => void supabase.auth.signOut()}>
     <div className="dashboard-page results-page">
       <div className="results-heading"><div><span className="eyebrow">HASIL TRYOUT</span><h2>Riwayat pengerjaan</h2><p>Tryout yang sudah kamu kumpulkan tersimpan di sini.</p></div></div>
       {error && <div className="feedback feedback-error" role="alert">{error} <button type="button" onClick={() => void load()}>Coba lagi</button></div>}
-      {loading ? <LoadingState label="Memuat riwayat…" /> : items.length === 0 ? <Card><EmptyState icon="check" title="Belum ada hasil" description="Hasil akan muncul setelah kamu mengumpulkan tryout." action={<Link className="button button-primary" to="/siswa/tryout">Lihat tryout</Link>} /></Card> : <div className="result-history-list">{items.map((item) => <Card className="result-history-card" key={item.session_id}>
+      {loading ? <LoadingState label="Memuat riwayat…" /> : items.length === 0 ? <Card><EmptyState icon="check" title="Belum ada hasil" description="Hasil akan muncul setelah kamu mengumpulkan tryout." action={<Link className="button button-primary" to="/siswa/tryout">Lihat tryout</Link>} /></Card> : <>
+        {items.length >= 2 && (() => {
+          const ordered = [...items].reverse().slice(-8);
+          const peak = Math.max(100, ...ordered.map((x) => Number(x.score)));
+          return (
+            <Card className="history-trend-card">
+              <div className="history-trend-head">
+                <div><span className="eyebrow">PERKEMBANGAN</span><h3>Tren skor terakhir</h3></div>
+                <span className="history-trend-meta">{ordered.length} tryout terakhir</span>
+              </div>
+              <div className="history-trend-bars" role="img" aria-label="Grafik tren skor siswa">
+                {ordered.map((item) => {
+                  const pct = Math.max(8, Math.round((Number(item.score) / peak) * 100));
+                  return (
+                    <div className="history-trend-col" key={item.session_id} title={`${item.tryout_title}: ${Number(item.score)}`}>
+                      <strong>{Number(item.score)}</strong>
+                      <div className="history-trend-track"><span style={{ height: `${pct}%` }} /></div>
+                      <small>{item.tryout_title}</small>
+                    </div>
+                  );
+                })}
+              </div>
+            </Card>
+          );
+        })()}
+        <div className="result-history-list">{items.map((item) => <Card className="result-history-card" key={item.session_id}>
         <div className="result-history-copy"><Badge tone={item.status === 'auto_submitted' ? 'warning' : 'success'}>{item.status === 'auto_submitted' ? 'Otomatis' : 'Selesai'}</Badge><h3>{item.tryout_title}</h3><p>{dateTime(item.submitted_at)} · {item.total_questions} soal</p></div>
         <div className="result-history-score"><span>Skor</span><strong>{Number(item.score)}</strong></div>
         <Link className="button button-secondary" to={`/siswa/hasil/${item.session_id}`}>Lihat hasil</Link>
-      </Card>)}</div>}
+      </Card>)}</div>
+      </>}
     </div>
   </DashboardLayout>;
 }
