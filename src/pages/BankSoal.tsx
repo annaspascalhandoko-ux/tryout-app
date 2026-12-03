@@ -116,6 +116,12 @@ export default function BankSoal() {
   const [formError, setFormError] = useState('');
   const [notice, setNotice] = useState('');
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [isAiOpen, setIsAiOpen] = useState(false);
+  const [aiSubjectId, setAiSubjectId] = useState('');
+  const [aiTopic, setAiTopic] = useState('');
+  const [aiDifficulty, setAiDifficulty] = useState<'mudah' | 'sedang' | 'sulit'>('sedang');
+  const [aiGenerating, setAiGenerating] = useState(false);
+  const [aiError, setAiError] = useState('');
 
   const loadBank = useCallback(async () => {
     setLoading(true);
@@ -307,6 +313,55 @@ export default function BankSoal() {
     setIsCsvOpen(true);
   };
 
+  const openAiModal = () => {
+    setAiSubjectId(subjects.length === 1 ? String(subjects[0].id) : '');
+    setAiTopic('');
+    setAiDifficulty('sedang');
+    setAiError('');
+    setIsAiOpen(true);
+  };
+
+  const handleAiGenerate = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setAiError('');
+    const subject = subjects.find((s) => String(s.id) === aiSubjectId);
+    if (!subject) {
+      setAiError('Pilih mata pelajaran terlebih dahulu.');
+      return;
+    }
+    if (!aiTopic.trim()) {
+      setAiError('Tuliskan topik atau ringkasan materi.');
+      return;
+    }
+    setAiGenerating(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('generate-question', {
+        body: { topic: aiTopic.trim(), subjectName: subject.name, difficulty: aiDifficulty },
+      });
+      if (error) throw error;
+      const draft = data?.draft;
+      if (!draft?.question) throw new Error(data?.error || 'Draf soal tidak tersedia.');
+
+      setEditingQuestion(null);
+      setForm({
+        subject_id: String(subject.id),
+        question: String(draft.question),
+        options: asQuestionOptions(draft.options),
+        correct_key: ANSWER_KEYS.includes(draft.correct_key) ? draft.correct_key : 'A',
+        weight: '1',
+        explanation: typeof draft.explanation === 'string' ? draft.explanation : '',
+        image_url: '',
+      });
+      setIsAiOpen(false);
+      setIsFormOpen(true);
+      if (data?.message) setNotice(String(data.message));
+    } catch (error) {
+      setAiError(`Gagal membuat draf soal: ${readableError(error)}`);
+    } finally {
+      setAiGenerating(false);
+    }
+  };
+
   const downloadCsvTemplate = () => {
     const sample = [
       'pertanyaan,opsi_a,opsi_b,opsi_c,opsi_d,kunci,bobot,pembahasan',
@@ -410,6 +465,7 @@ export default function BankSoal() {
       <section className="question-page-heading">
         <div><span className="eyebrow">KONTEN BELAJAR</span><h2>Bank Soal</h2><p>Susun dan kelola soal pilihan ganda untuk setiap mata pelajaran.</p></div>
         <div className="question-heading-actions">
+          <Button variant="secondary" onClick={openAiModal} disabled={subjects.length === 0}><Icon name="sparkle" size={16} /> Asisten AI Soal</Button>
           <Button variant="secondary" onClick={openCsvModal} disabled={subjects.length === 0}><Icon name="clipboard" size={16} /> Impor CSV</Button>
           <Button onClick={openAddForm} disabled={subjects.length === 0}><Icon name="plus" size={17} /> Tambah Soal</Button>
         </div>
@@ -492,6 +548,35 @@ export default function BankSoal() {
             <Button type="button" onClick={() => void handleCsvImport()} disabled={csvImporting || csvRows.length === 0}>{csvImporting ? 'Mengimpor…' : `Impor ${csvRows.length || ''} Soal`}</Button>
           </div>
         </div>
+      </Modal>
+    )}
+
+    {isAiOpen && (
+      <Modal title="Asisten AI Penyusun Soal" onClose={() => setIsAiOpen(false)}>
+        <p className="modal-description">Buat draf soal pilihan ganda dan pembahasan secara otomatis dari topik materi.</p>
+        {aiError && <Feedback>{aiError}</Feedback>}
+        <form className="question-form" onSubmit={(event) => void handleAiGenerate(event)}>
+          <div className="field">
+            <label htmlFor="ai-subject">Mata pelajaran</label>
+            <select id="ai-subject" value={aiSubjectId} onChange={(event) => setAiSubjectId(event.target.value)} required>
+              <option value="" disabled>Pilih mata pelajaran</option>
+              {subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.name}</option>)}
+            </select>
+          </div>
+          <Textarea label="Topik atau ringkasan materi" id="ai-topic" value={aiTopic} onChange={(event) => setAiTopic(event.target.value)} placeholder="Contoh: Persamaan kuadrat, Hukum II Newton, atau Teks Argumentasi" rows={3} required />
+          <div className="field">
+            <label htmlFor="ai-difficulty">Tingkat kesulitan</label>
+            <select id="ai-difficulty" value={aiDifficulty} onChange={(event) => setAiDifficulty(event.target.value as 'mudah' | 'sedang' | 'sulit')}>
+              <option value="mudah">Mudah</option>
+              <option value="sedang">Sedang</option>
+              <option value="sulit">Sulit</option>
+            </select>
+          </div>
+          <div className="modal-actions">
+            <Button type="button" variant="secondary" onClick={() => setIsAiOpen(false)} disabled={aiGenerating}>Batal</Button>
+            <Button type="submit" disabled={aiGenerating}>{aiGenerating ? 'Menyusun draf…' : 'Buat Draf Soal'}</Button>
+          </div>
+        </form>
       </Modal>
     )}
 

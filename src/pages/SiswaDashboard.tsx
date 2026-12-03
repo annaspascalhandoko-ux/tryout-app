@@ -16,6 +16,15 @@ type ActiveSession = {
   tryouts: { title: string } | null;
 };
 
+type TopicDiagnostic = {
+  subject_id: number;
+  subject_name: string;
+  total_questions: number;
+  correct_count: number;
+  accuracy_pct: number;
+  mastery_level: 'Kuat' | 'Cukup' | 'Perlu Penguatan';
+};
+
 export default function SiswaDashboard() {
   const { profile, user } = useAuth();
   const navigate = useNavigate();
@@ -23,11 +32,12 @@ export default function SiswaDashboard() {
   const [completedCount, setCompletedCount] = useState<number | null>(null);
   const [latestScore, setLatestScore] = useState<number | null>(null);
   const [ongoingSession, setOngoingSession] = useState<ActiveSession | null>(null);
+  const [diagnostics, setDiagnostics] = useState<TopicDiagnostic[]>([]);
 
   const loadSummary = useCallback(async () => {
     if (!user?.id) return;
     const now = new Date().toISOString();
-    const [tryoutsRes, historyRes, sessionRes] = await Promise.all([
+    const [tryoutsRes, historyRes, sessionRes, diagRes] = await Promise.all([
       supabase
         .from('tryouts')
         .select('id', { count: 'exact', head: true })
@@ -43,6 +53,7 @@ export default function SiswaDashboard() {
         .order('started_at', { ascending: false })
         .limit(1)
         .maybeSingle(),
+      supabase.rpc('get_student_topic_diagnostics'),
     ]);
 
     if (!tryoutsRes.error) setActiveTryoutCount(tryoutsRes.count ?? 0);
@@ -55,6 +66,9 @@ export default function SiswaDashboard() {
       setOngoingSession(sessionRes.data as unknown as ActiveSession);
     } else {
       setOngoingSession(null);
+    }
+    if (!diagRes.error) {
+      setDiagnostics((diagRes.data ?? []) as TopicDiagnostic[]);
     }
   }, [user]);
 
@@ -71,6 +85,8 @@ export default function SiswaDashboard() {
     navigate('/login');
   };
 
+  const weakestTopic = diagnostics.find((item) => item.mastery_level === 'Perlu Penguatan') ?? diagnostics[0];
+
   return (
     <DashboardLayout role="siswa" name={profile?.nama} title="Beranda" onLogout={() => void handleLogout()}>
       <div className="dashboard-page student-page">
@@ -78,7 +94,7 @@ export default function SiswaDashboard() {
           <div className="welcome-copy">
             <Badge tone="primary">RUANG BELAJAR SISWA</Badge>
             <h2>Selamat datang, <span>{profile?.nama || 'Siswa'}</span></h2>
-            <p>Pilih tryout yang sedang dibuka atau tinjau riwayat hasil pengerjaanmu sebelumnya.</p>
+            <p>Pilih tryout yang sedang dibuka atau tinjau riwayat hasil serta pemetaan penguasaan materimu.</p>
             <Link className="welcome-link" to="/siswa/tryout">Mulai kerjakan tryout <Icon name="arrow" size={16} /></Link>
           </div>
           <div className="welcome-meta-panel" aria-label="Ringkasan belajar">
@@ -96,6 +112,48 @@ export default function SiswaDashboard() {
             </div>
             <Link className="button button-primary" to={`/siswa/session/${ongoingSession.id}`}>Lanjutkan sesi <Icon name="arrow" size={15} /></Link>
           </Card>
+        )}
+
+        {diagnostics.length > 0 && (
+          <section className="diagnostics-section">
+            <div className="section-heading student-heading">
+              <div><span className="eyebrow">DIAGNOSTIK BELAJAR</span><h2>Pemetaan penguasaan materi</h2><p>Dihitung otomatis dari seluruh riwayat jawaban tryout yang sudah dinilai.</p></div>
+            </div>
+            <Card className="diagnostics-card">
+              {weakestTopic && (
+                <div className="diagnostics-recommendation">
+                  <Badge tone={weakestTopic.mastery_level === 'Kuat' ? 'success' : 'warning'}>
+                    {weakestTopic.mastery_level === 'Kuat' ? 'Performa Baik' : 'Rekomendasi Fokus'}
+                  </Badge>
+                  <p>
+                    {weakestTopic.mastery_level === 'Kuat'
+                      ? `Penguasaan materimu sudah baik di seluruh topik (${weakestTopic.subject_name}: ${Number(weakestTopic.accuracy_pct)}%). Pertahankan latihan rutin!`
+                      : `Fokus latihan berikutnya: tingkatkan penguasaan pada mata pelajaran ${weakestTopic.subject_name} (akurasi saat ini ${Number(weakestTopic.accuracy_pct)}%).`}
+                  </p>
+                </div>
+              )}
+              <div className="diagnostics-list">
+                {diagnostics.map((item) => {
+                  const pct = Math.max(0, Math.min(100, Number(item.accuracy_pct ?? 0)));
+                  const tone = item.mastery_level === 'Kuat' ? 'success' : item.mastery_level === 'Cukup' ? 'primary' : 'warning';
+                  return (
+                    <div className="diagnostics-row" key={item.subject_id}>
+                      <div className="diagnostics-row-head">
+                        <strong>{item.subject_name}</strong>
+                        <div className="diagnostics-row-meta">
+                          <span>{item.correct_count}/{item.total_questions} benar · {pct}%</span>
+                          <Badge tone={tone}>{item.mastery_level}</Badge>
+                        </div>
+                      </div>
+                      <div className="diagnostics-track" role="img" aria-label={`Penguasaan ${item.subject_name} ${pct}%`}>
+                        <span style={{ width: `${pct}%` }} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </Card>
+          </section>
         )}
 
         <div className="section-heading student-heading">

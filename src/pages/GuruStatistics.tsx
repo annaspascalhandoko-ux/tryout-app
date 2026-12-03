@@ -51,6 +51,18 @@ const durationText = (value: string | null) => {
   if (seconds >= 60) return `${Math.floor(seconds / 60)} menit`;
   return `${seconds} detik`;
 };
+const durationSeconds = (value: string | null) => {
+  if (!value) return null;
+  const match = value.match(/^(?:(\d+) days? )?(\d+):(\d{2}):(\d{2})(?:\.(\d+))?$/);
+  if (!match) return null;
+  return Number(match[1] ?? 0) * 86400 + Number(match[2]) * 3600 + Number(match[3]) * 60 + Number(match[4]);
+};
+const difficultyInfo = (pct: number | null) => {
+  if (pct === null) return null;
+  if (pct >= 75) return { label: 'Mudah', tone: 'success' as const };
+  if (pct >= 40) return { label: 'Sedang', tone: 'primary' as const };
+  return { label: 'Sulit', tone: 'warning' as const };
+};
 const logDatabaseError = (context: string, error: { code?: string; message: string; details?: string; hint?: string }) => {
   if (import.meta.env.DEV) console.error(`[${context}]`, { code: error.code, message: error.message, details: error.details, hint: error.hint });
 };
@@ -192,15 +204,22 @@ export default function GuruStatistics() {
         )}
 
         <section className="guru-statistics-section"><div className="section-heading"><div><span className="eyebrow">PESERTA</span><h2>Hasil pengerjaan</h2><p>Session yang sudah dikumpulkan untuk tryout ini.</p></div></div>
-          {results.length === 0 ? <Card><EmptyState icon="users" title="Belum ada peserta selesai" description="Hasil peserta akan muncul setelah tryout dikumpulkan." /></Card> : <Card className="guru-results-table-wrap"><table className="guru-results-table"><thead><tr><th>Peserta</th><th>Nilai</th><th>Status</th><th>Mulai</th><th>Selesai</th><th>Durasi</th></tr></thead><tbody>{results.map((result, index) => <tr key={`${result.student_name}-${result.started_at}-${index}`}><td>{result.student_name}</td><td>{result.is_graded ? scoreText(result.score) : <span className="guru-pending-score">Menunggu penilaian</span>}</td><td><Badge tone={result.status === 'auto_submitted' ? 'warning' : 'success'}>{result.status === 'auto_submitted' ? 'Auto-submit' : 'Manual'}</Badge></td><td>{dateTime(result.started_at)}</td><td>{dateTime(result.submitted_at)}</td><td>{durationText(result.duration)}</td></tr>)}</tbody></table></Card>}
+          {results.length === 0 ? <Card><EmptyState icon="users" title="Belum ada peserta selesai" description="Hasil peserta akan muncul setelah tryout dikumpulkan." /></Card> : <Card className="guru-results-table-wrap"><table className="guru-results-table"><thead><tr><th>Peserta</th><th>Nilai</th><th>Status</th><th>Mulai</th><th>Selesai</th><th>Durasi</th><th>Indikator</th></tr></thead><tbody>{results.map((result, index) => {
+            const secs = durationSeconds(result.duration);
+            const isTooFast = secs !== null && secs < 30 && result.is_graded && Number(result.score ?? 0) > 0;
+            return <tr key={`${result.student_name}-${result.started_at}-${index}`}><td>{result.student_name}</td><td>{result.is_graded ? scoreText(result.score) : <span className="guru-pending-score">Menunggu penilaian</span>}</td><td><Badge tone={result.status === 'auto_submitted' ? 'warning' : 'success'}>{result.status === 'auto_submitted' ? 'Auto-submit' : 'Manual'}</Badge></td><td>{dateTime(result.started_at)}</td><td>{dateTime(result.submitted_at)}</td><td>{durationText(result.duration)}</td><td>{isTooFast ? <Badge tone="warning">Sangat Cepat</Badge> : <Badge tone="neutral">Normal</Badge>}</td></tr>;
+          })}</tbody></table></Card>}
         </section>
 
-        <section className="guru-statistics-section"><div className="section-heading"><div><span className="eyebrow">ANALISIS SOAL</span><h2>Statistik per soal</h2><p>Persentase benar dihitung dari session yang sudah dinilai.</p></div></div>
-          {questions.length === 0 ? <Card><EmptyState icon="book" title="Belum ada data soal" description="Statistik soal tersedia setelah ada hasil yang dinilai." /></Card> : <div className="guru-question-statistics-list">{questions.map((question) => <Card className="guru-question-stat-card" key={question.question_order}>
-            <div className="guru-question-stat-heading"><Badge tone="primary">Soal {question.question_order}</Badge><span>{question.graded_session_count} hasil dinilai</span></div><p>{question.question_text}</p>
+        <section className="guru-statistics-section"><div className="section-heading"><div><span className="eyebrow">ANALISIS SOAL</span><h2>Statistik &amp; kalibrasi kesulitan soal</h2><p>Tingkat kesulitan diklasifikasikan otomatis dari persentase keberhasilan peserta.</p></div></div>
+          {questions.length === 0 ? <Card><EmptyState icon="book" title="Belum ada data soal" description="Statistik soal tersedia setelah ada hasil yang dinilai." /></Card> : <div className="guru-question-statistics-list">{questions.map((question) => {
+            const diff = difficultyInfo(question.success_percentage);
+            return <Card className="guru-question-stat-card" key={question.question_order}>
+            <div className="guru-question-stat-heading"><div className="guru-question-stat-badges"><Badge tone="primary">Soal {question.question_order}</Badge>{diff && <Badge tone={diff.tone}>{diff.label}</Badge>}</div><span>{question.graded_session_count} hasil dinilai</span></div><p>{question.question_text}</p>
             <div className="guru-question-stat-counts"><span><strong>{question.correct_count}</strong> benar</span><span><strong>{question.wrong_count}</strong> salah</span><span><strong>{question.unanswered_count}</strong> kosong</span><strong className="guru-success-rate">{question.success_percentage === null ? '—' : `${scoreText(question.success_percentage)}%`}</strong></div>
             <div className="guru-success-track" role="img" aria-label={`Keberhasilan ${question.success_percentage ?? 0} persen`}><span style={{ width: `${Math.max(0, Math.min(100, Number(question.success_percentage ?? 0)))}%` }} /></div>
-          </Card>)}</div>}
+          </Card>;
+          })}</div>}
         </section>
       </>}
     </div>

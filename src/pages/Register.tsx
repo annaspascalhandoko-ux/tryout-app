@@ -5,8 +5,6 @@ import { useAuth } from '../contexts/auth-context';
 import { AuthLayout } from '../components/AuthLayout';
 import { Button, Icon, Input } from '../components/ui';
 
-const GURU_INVITE_CODE = (import.meta.env.VITE_GURU_INVITE_CODE as string | undefined)?.trim() ?? '';
-
 export default function Register() {
   const [nama, setNama] = useState('');
   const [email, setEmail] = useState('');
@@ -27,18 +25,20 @@ export default function Register() {
     setErrorMsg('');
 
     try {
-      if (role === 'guru' && GURU_INVITE_CODE && inviteCode.trim() !== GURU_INVITE_CODE) {
-        throw new Error('Kode akses guru tidak valid. Hubungi admin atau pilih peran Siswa.');
-      }
-
       const { data: authData, error: authError } = await supabase.auth.signUp({ email, password });
       if (authError) throw new Error(authError.message);
       if (!authData.user) throw new Error('No user returned from signup.');
 
-      const { error: profileError } = await supabase
-        .from('profiles')
-        .insert({ id: authData.user.id, nama, role });
-      if (profileError) throw new Error(`Profile creation failed: ${profileError.message}`);
+      const { error: profileError } = await supabase.rpc('register_user_profile', {
+        p_nama: nama.trim(),
+        p_role: role,
+        p_invite_code: role === 'guru' ? inviteCode.trim() : null,
+      });
+
+      if (profileError) {
+        await supabase.auth.signOut();
+        throw new Error(profileError.message);
+      }
 
       await refreshProfile();
     } catch (err: unknown) {
@@ -62,7 +62,7 @@ export default function Register() {
             <option value="guru">Guru</option>
           </select>
         </div>
-        {role === 'guru' && GURU_INVITE_CODE && (
+        {role === 'guru' && (
           <Input
             label="Kode akses guru"
             id="register-invite-code"

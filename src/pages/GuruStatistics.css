@@ -32,6 +32,7 @@
 .guru-question-statistics-list { display: grid; gap: 12px; }
 .guru-question-stat-card { display: flex; flex-direction: column; gap: 11px; padding: 18px 20px; }
 .guru-question-stat-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.guru-question-stat-badges { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
 .guru-question-stat-heading > span { color: var(--muted); font-family: var(--font-mono); font-size: .7rem; }
 .guru-question-stat-card > p { margin: 0; color: var(--ink); font-size: .84rem; line-height: 1.58; }
 .guru-question-stat-counts { display: flex; align-items: center; gap: 17px; color: var(--muted-strong); font-size: .73rem; }
