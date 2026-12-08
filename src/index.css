@@ -199,6 +199,9 @@ a { color: inherit; }
 .auth-link-row a { color: var(--brand); font-size: .78rem; font-weight: 650; text-decoration: none; }
 .auth-link-row a:hover { text-decoration: underline; }
 .auth-submit { width: 100%; min-height: 46px; justify-content: space-between; margin-top: 6px; padding: 0 18px; }
+.auth-google-btn { width: 100%; min-height: 44px; justify-content: center; gap: 10px; font-weight: 600; }
+.auth-divider { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: .74rem; text-transform: uppercase; letter-spacing: .06em; }
+.auth-divider::before, .auth-divider::after { content: ''; flex: 1; height: 1px; background: var(--border); }
 .auth-error { display: flex; align-items: flex-start; gap: 10px; border: 1px solid #f3c4c4; border-radius: 9px; padding: 11px 12px; color: #991b1b; background: #fef2f2; font-size: .82rem; overflow-wrap: anywhere; }
 .error-symbol { display: grid; width: 18px; height: 18px; flex: 0 0 auto; place-items: center; border-radius: 50%; color: white; background: var(--danger); font-size: .72rem; font-weight: 800; }
 .auth-footer { margin-top: 22px; color: var(--muted); text-align: center; font-size: .84rem; }

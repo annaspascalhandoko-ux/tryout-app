@@ -20,9 +20,7 @@ export default function ProtectedRoute({ children, allowedRole }: ProtectedRoute
   }
 
   if (!profile) {
-    // If user is logged in but profile is not loaded/exists, show a message or loading
-    // Because profile fetch might take a moment or profile might be missing.
-    return <LoadingState label="Memuat profil… Jika terlalu lama, profil akunmu mungkin belum tersedia." />;
+    return <Navigate to="/onboarding" replace />;
   }
 
   if (allowedRole && profile.role !== allowedRole) {

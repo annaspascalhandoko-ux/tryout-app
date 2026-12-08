@@ -3,6 +3,7 @@ import { Link, Navigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/auth-context';
 import { AuthLayout } from '../components/AuthLayout';
+import { GoogleAuthButton } from '../components/GoogleAuthButton';
 import { Button, Icon, Input } from '../components/ui';
 
 export default function Register() {
@@ -17,6 +18,10 @@ export default function Register() {
 
   if (!authLoading && user && profile) {
     return <Navigate to={`/${profile.role}`} replace />;
+  }
+
+  if (!authLoading && user && !profile) {
+    return <Navigate to="/onboarding" replace />;
   }
 
   const handleRegister = async (e: React.FormEvent) => {
@@ -52,6 +57,8 @@ export default function Register() {
     <AuthLayout title="Buat akun baru" description="Mulai persiapkan langkah belajarmu hari ini." footer={<>Sudah punya akun? <Link to="/login">Masuk di sini <Icon name="arrow" size={15} /></Link></>}>
       <form className="auth-form" onSubmit={(e) => void handleRegister(e)}>
         {errorMsg && <div className="auth-error" role="alert"><span className="error-symbol">!</span><span>{errorMsg}</span></div>}
+        <GoogleAuthButton label="Daftar dengan Google" onError={setErrorMsg} disabled={loading} />
+        <div className="auth-divider"><span>atau dengan email</span></div>
         <Input label="Nama lengkap" id="register-name" type="text" autoComplete="name" placeholder="Nama kamu" value={nama} onChange={(e) => setNama(e.target.value)} required />
         <Input label="Alamat email" id="register-email" type="email" autoComplete="email" placeholder="nama@email.com" value={email} onChange={(e) => setEmail(e.target.value)} required />
         <Input label="Password" id="register-password" type="password" autoComplete="new-password" placeholder="Minimal 6 karakter" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={6} />
