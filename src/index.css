@@ -366,6 +366,18 @@ a { color: inherit; }
 .diagnostics-row-meta { display: flex; align-items: center; gap: 9px; color: var(--muted-strong); font-size: .74rem; font-family: var(--font-mono); }
 .diagnostics-track { height: 7px; border-radius: 999px; background: var(--surface-subtle); overflow: hidden; }
 .diagnostics-track span { display: block; height: 100%; border-radius: inherit; background: var(--brand); transition: width .25s ease; }
+.diagnostics-heading-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+.ai-plan-error { margin: 0; color: var(--danger); font-size: .82rem; }
+.ai-study-plan { display: flex; flex-direction: column; gap: 12px; border: 1px solid var(--border); border-left: 3px solid var(--brand); border-radius: 10px; padding: 14px 16px; background: var(--canvas); }
+.ai-study-plan-head { display: flex; flex-direction: column; gap: 3px; }
+.ai-study-plan-head strong { display: inline-flex; align-items: center; gap: 6px; font-size: .86rem; color: var(--brand); }
+.ai-study-plan-head small { color: var(--muted); font-size: .74rem; }
+.ai-study-summary { margin: 0; font-size: .84rem; color: var(--ink-secondary); line-height: 1.5; }
+.ai-study-priorities { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.ai-priority-item { border: 1px solid var(--border); border-radius: 8px; padding: 11px 12px; background: var(--surface); display: flex; flex-direction: column; gap: 6px; }
+.ai-priority-item strong { font-size: .84rem; color: var(--ink); }
+.ai-priority-item p { margin: 0; font-size: .78rem; color: var(--muted-strong); line-height: 1.45; }
+.ai-priority-item ul { margin: 2px 0 0; padding-left: 16px; display: flex; flex-direction: column; gap: 4px; font-size: .76rem; color: var(--ink-secondary); }
 
 /* Question bank */
 .question-bank-page { gap: 18px; }

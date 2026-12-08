@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/auth-context';
 import { DashboardLayout } from '../components/DashboardLayout';
-import { Badge, Card, Icon } from '../components/ui';
+import { Badge, Button, Card, Icon } from '../components/ui';
 
 type HistorySummary = {
   session_id: number;
@@ -25,6 +25,17 @@ type TopicDiagnostic = {
   mastery_level: 'Kuat' | 'Cukup' | 'Perlu Penguatan';
 };
 
+type StudyPriority = {
+  subject: string;
+  focus: string;
+  action_steps: string[];
+};
+
+type AiRecommendation = {
+  summary: string;
+  priorities: StudyPriority[];
+};
+
 export default function SiswaDashboard() {
   const { profile, user } = useAuth();
   const navigate = useNavigate();
@@ -33,6 +44,37 @@ export default function SiswaDashboard() {
   const [latestScore, setLatestScore] = useState<number | null>(null);
   const [ongoingSession, setOngoingSession] = useState<ActiveSession | null>(null);
   const [diagnostics, setDiagnostics] = useState<TopicDiagnostic[]>([]);
+  const [aiPlan, setAiPlan] = useState<AiRecommendation | null>(null);
+  const [aiNotice, setAiNotice] = useState('');
+  const [aiError, setAiError] = useState('');
+  const [aiLoading, setAiLoading] = useState(false);
+
+  const requestStudyRecommendation = async () => {
+    if (diagnostics.length === 0) return;
+    setAiLoading(true);
+    setAiError('');
+    setAiNotice('');
+
+    try {
+      const { data, error } = await supabase.functions.invoke('study-assistant', {
+        body: {
+          action: 'recommend_study',
+          studentName: profile?.nama || 'Siswa',
+          diagnostics,
+        },
+      });
+      if (error) throw error;
+      if (!data?.recommendation?.summary) {
+        throw new Error(data?.error || 'Rekomendasi belajar AI tidak tersedia.');
+      }
+      setAiPlan(data.recommendation as AiRecommendation);
+      if (data?.message) setAiNotice(String(data.message));
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : 'Gagal menyusun rekomendasi belajar AI.');
+    } finally {
+      setAiLoading(false);
+    }
+  };
 
   const loadSummary = useCallback(async () => {
     if (!user?.id) return;
@@ -116,8 +158,12 @@ export default function SiswaDashboard() {
 
         {diagnostics.length > 0 && (
           <section className="diagnostics-section">
-            <div className="section-heading student-heading">
+            <div className="section-heading student-heading diagnostics-heading-row">
               <div><span className="eyebrow">DIAGNOSTIK BELAJAR</span><h2>Pemetaan penguasaan materi</h2><p>Dihitung otomatis dari seluruh riwayat jawaban tryout yang sudah dinilai.</p></div>
+              <Button type="button" variant="secondary" disabled={aiLoading} onClick={() => void requestStudyRecommendation()}>
+                <Icon name="sparkle" size={15} />
+                {aiLoading ? 'Menyusun rekomendasi…' : aiPlan ? 'Perbarui Rekomendasi AI' : 'Minta Rekomendasi Belajar AI'}
+              </Button>
             </div>
             <Card className="diagnostics-card">
               {weakestTopic && (
@@ -152,6 +198,29 @@ export default function SiswaDashboard() {
                   );
                 })}
               </div>
+              {aiError && <p className="ai-plan-error" role="alert">{aiError}</p>}
+              {aiPlan && (
+                <div className="ai-study-plan">
+                  <div className="ai-study-plan-head">
+                    <strong><Icon name="sparkle" size={15} /> Rekomendasi Belajar AI</strong>
+                    {aiNotice && <small>{aiNotice}</small>}
+                  </div>
+                  <p className="ai-study-summary">{aiPlan.summary}</p>
+                  <div className="ai-study-priorities">
+                    {aiPlan.priorities.map((item) => (
+                      <div className="ai-priority-item" key={item.subject}>
+                        <strong>{item.subject}</strong>
+                        <p>{item.focus}</p>
+                        {item.action_steps?.length > 0 && (
+                          <ul>
+                            {item.action_steps.map((step, i) => <li key={i}>{step}</li>)}
+                          </ul>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </Card>
           </section>
         )}

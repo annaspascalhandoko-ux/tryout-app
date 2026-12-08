@@ -41,6 +41,13 @@ type RankInfo = {
   average_score: number | null;
 };
 
+type AiExplanationState = {
+  loading: boolean;
+  text?: string;
+  notice?: string;
+  error?: string;
+};
+
 const dateTime = (value: string) => new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
 const formatDuration = (value: string) => {
   const match = value.match(/^(?:(\d+) days? )?(\d+):(\d{2}):(\d{2})(?:\.(\d+))?$/);
@@ -60,6 +67,48 @@ export default function SiswaExamResult() {
   const [rankInfo, setRankInfo] = useState<RankInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [aiExplanations, setAiExplanations] = useState<Record<number, AiExplanationState>>({});
+
+  const requestAiExplanation = async (item: ReviewItem) => {
+    setAiExplanations((prev) => ({
+      ...prev,
+      [item.question_id]: { ...prev[item.question_id], loading: true, error: '' },
+    }));
+
+    try {
+      const { data, error: fnError } = await supabase.functions.invoke('study-assistant', {
+        body: {
+          action: 'explain_question',
+          subjectName: result?.subject_name || 'Umum',
+          questionText: item.question_text,
+          options: item.options,
+          correctKey: item.correct_key,
+          studentAnswer: item.student_answer,
+          existingExplanation: item.explanation,
+        },
+      });
+      if (fnError) throw fnError;
+      if (!data?.explanation) throw new Error(data?.error || 'Penjelasan AI tidak tersedia.');
+
+      setAiExplanations((prev) => ({
+        ...prev,
+        [item.question_id]: {
+          loading: false,
+          text: String(data.explanation),
+          notice: data?.message ? String(data.message) : undefined,
+        },
+      }));
+    } catch (err) {
+      setAiExplanations((prev) => ({
+        ...prev,
+        [item.question_id]: {
+          ...prev[item.question_id],
+          loading: false,
+          error: err instanceof Error ? err.message : 'Gagal memuat pembahasan AI.',
+        },
+      }));
+    }
+  };
 
   const load = useCallback(async () => {
     if (!sessionId || !/^\d+$/.test(sessionId)) {
@@ -180,6 +229,38 @@ export default function SiswaExamResult() {
                         <p><MathText text={item.explanation} /></p>
                       </div>
                     )}
+                    <div className="ai-explain-block no-print">
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        className="ai-explain-btn"
+                        disabled={Boolean(aiExplanations[item.question_id]?.loading)}
+                        onClick={() => void requestAiExplanation(item)}
+                      >
+                        <Icon name="sparkle" size={14} />
+                        {aiExplanations[item.question_id]?.loading
+                          ? 'Menyusun pembahasan AI…'
+                          : aiExplanations[item.question_id]?.text
+                            ? 'Perbarui Pembahasan AI'
+                            : 'Jelaskan dengan AI'}
+                      </Button>
+                      {aiExplanations[item.question_id]?.error && (
+                        <p className="ai-explain-error" role="alert">{aiExplanations[item.question_id]?.error}</p>
+                      )}
+                      {aiExplanations[item.question_id]?.text && (
+                        <div className="result-explanation result-explanation-ai">
+                          <strong><Icon name="sparkle" size={14} /> Penjelasan Tutor AI</strong>
+                          {aiExplanations[item.question_id]?.notice && (
+                            <small className="ai-fallback-note">{aiExplanations[item.question_id]?.notice}</small>
+                          )}
+                          <div className="ai-explain-copy">
+                            {aiExplanations[item.question_id]!.text!.split('\n\n').map((para, idx) => (
+                              <p key={idx}><MathText text={para} /></p>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   </Card>
                 ))}
               </div>
