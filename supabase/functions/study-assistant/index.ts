@@ -12,6 +12,66 @@ function jsonResponse(body: unknown, status = 200) {
   });
 }
 
+function parseJsonSafe<T>(raw: string): T {
+  const cleaned = raw
+    .trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+  return JSON.parse(cleaned) as T;
+}
+
+function buildFallbackExplanation(
+  subjectName: string,
+  options: Record<string, string>,
+  correctKey: string,
+  studentAnswer: string | null,
+  existingExplanation: string
+) {
+  const correctOption = options[correctKey] ?? "-";
+  return [
+    `Jawaban yang benar adalah **${correctKey}** (${correctOption}).`,
+    studentAnswer && studentAnswer !== correctKey
+      ? `Pilihanmu (${studentAnswer}: ${options[studentAnswer] ?? "-"}) belum tepat karena tidak memenuhi konsep utama pada mata pelajaran ${subjectName}.`
+      : !studentAnswer
+        ? `Soal ini belum sempat terjawab. Pastikan memahami konsep inti ${subjectName} pada pertanyaan di atas.`
+        : `Pilihanmu (${studentAnswer}) sudah tepat!`,
+    existingExplanation ? `Catatan pembahasan: ${existingExplanation}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+function buildFallbackRecommendation(
+  studentName: string,
+  diagnostics: Array<Record<string, unknown>>
+) {
+  const sorted = [...diagnostics].sort(
+    (a, b) => Number(a?.accuracy_pct ?? 0) - Number(b?.accuracy_pct ?? 0)
+  );
+  const priorities = sorted.slice(0, 3).map((item) => {
+    const pct = Number(item?.accuracy_pct ?? 0);
+    return {
+      subject: String(item?.subject_name ?? "Mata Pelajaran"),
+      focus:
+        pct < 60
+          ? `Akurasi masih ${pct}% (${item?.correct_count ?? 0}/${item?.total_questions ?? 0} benar) — perlu penguatan konsep dasar.`
+          : pct < 80
+            ? `Akurasi ${pct}% — perbanyak latihan soal variasi sedang hingga sulit.`
+            : `Akurasi sudah kuat (${pct}%) — pertahankan dengan latihan soal HOTS dan manajemen waktu.`,
+      action_steps: [
+        `Review ulang pembahasan soal yang salah pada mata pelajaran ${String(item?.subject_name ?? "ini")}.`,
+        "Kerjakan ulang 1 paket tryout terkait dalam minggu ini untuk mengukur kenaikan akurasi.",
+      ],
+    };
+  });
+
+  return {
+    summary: `Halo ${studentName}, berikut prioritas belajar berdasarkan hasil tryout terakhirmu.`,
+    priorities,
+  };
+}
+
 async function callGemini(prompt: string, apiKey: string, jsonMode = false) {
   const res = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`,
@@ -57,23 +117,10 @@ Deno.serve(async (req: Request) => {
       }
 
       if (!apiKey) {
-        const correctOption = options[correctKey] ?? "-";
-        const fallbackText = [
-          `Jawaban yang benar adalah **${correctKey}** (${correctOption}).`,
-          studentAnswer && studentAnswer !== correctKey
-            ? `Pilihanmu (${studentAnswer}: ${options[studentAnswer] ?? "-"}) belum tepat karena tidak memenuhi konsep utama pada mata pelajaran ${subjectName}.`
-            : !studentAnswer
-              ? `Soal ini belum sempat terjawab. Pastikan memahami konsep inti ${subjectName} pada pertanyaan di atas.`
-              : `Pilihanmu (${studentAnswer}) sudah tepat!`,
-          existingExplanation ? `Catatan pembahasan: ${existingExplanation}` : "",
-        ]
-          .filter(Boolean)
-          .join("\n\n");
-
         return jsonResponse({
           mode: "fallback",
           message: "GEMINI_API_KEY belum diatur di Supabase Secrets; menampilkan ringkasan terstruktur.",
-          explanation: fallbackText,
+          explanation: buildFallbackExplanation(subjectName, options, correctKey, studentAnswer, existingExplanation),
         });
       }
 
@@ -105,8 +152,17 @@ Format jawaban dalam 2-3 paragraf singkat (tanpa markdown heading besar):
 1) Alasan mengapa pilihan ${correctKey} benar (langkah penyelesaiannya).
 2) Jika siswa salah/tidak menjawab, jelaskan singkat kekeliruan umum atau tips agar tidak terjebak.`;
 
-      const explanation = await callGemini(prompt, apiKey, false);
-      return jsonResponse({ mode: "ai", explanation });
+      try {
+        const explanation = await callGemini(prompt, apiKey, false);
+        if (!explanation) throw new Error("Respons AI kosong.");
+        return jsonResponse({ mode: "ai", explanation });
+      } catch {
+        return jsonResponse({
+          mode: "fallback",
+          message: "Layanan Gemini sedang sibuk; menampilkan ringkasan pembahasan terstruktur.",
+          explanation: buildFallbackExplanation(subjectName, options, correctKey, studentAnswer, existingExplanation),
+        });
+      }
     }
 
     if (action === "recommend_study") {
@@ -118,33 +174,10 @@ Format jawaban dalam 2-3 paragraf singkat (tanpa markdown heading besar):
       }
 
       if (!apiKey) {
-        const sorted = [...diagnostics].sort(
-          (a, b) => Number(a?.accuracy_pct ?? 0) - Number(b?.accuracy_pct ?? 0)
-        );
-        const priorities = sorted.slice(0, 3).map((item) => {
-          const pct = Number(item?.accuracy_pct ?? 0);
-          return {
-            subject: String(item?.subject_name ?? "Mata Pelajaran"),
-            focus:
-              pct < 60
-                ? `Akurasi masih ${pct}% (${item?.correct_count ?? 0}/${item?.total_questions ?? 0} benar) — perlu penguatan konsep dasar.`
-                : pct < 80
-                  ? `Akurasi ${pct}% — perbanyak latihan soal variasi sedang hingga sulit.`
-                  : `Akurasi sudah kuat (${pct}%) — pertahankan dengan latihan soal HOTS dan manajemen waktu.`,
-            action_steps: [
-              `Review ulang pembahasan soal yang salah pada mata pelajaran ${String(item?.subject_name ?? "ini")}.`,
-              "Kerjakan ulang 1 paket tryout terkait dalam minggu ini untuk mengukur kenaikan akurasi.",
-            ],
-          };
-        });
-
         return jsonResponse({
           mode: "fallback",
           message: "GEMINI_API_KEY belum diatur di Supabase Secrets; menampilkan rekomendasi terstruktur.",
-          recommendation: {
-            summary: `Halo ${studentName}, berikut prioritas belajar berdasarkan hasil tryout terakhirmu.`,
-            priorities,
-          },
+          recommendation: buildFallbackRecommendation(studentName, diagnostics),
         });
       }
 
@@ -173,9 +206,18 @@ Kembalikan HANYA JSON valid dengan struktur persis:
 }
 Batasi maksimal 3 item di "priorities", urutkan dari mata pelajaran dengan akurasi terendah.`;
 
-      const raw = await callGemini(prompt, apiKey, true);
-      const recommendation = JSON.parse(raw);
-      return jsonResponse({ mode: "ai", recommendation });
+      try {
+        const raw = await callGemini(prompt, apiKey, true);
+        const recommendation = parseJsonSafe<{ summary: string; priorities: unknown[] }>(raw);
+        if (!recommendation?.summary) throw new Error("Format rekomendasi tidak valid.");
+        return jsonResponse({ mode: "ai", recommendation });
+      } catch {
+        return jsonResponse({
+          mode: "fallback",
+          message: "Layanan Gemini sedang sibuk; menampilkan rekomendasi belajar terstruktur.",
+          recommendation: buildFallbackRecommendation(studentName, diagnostics),
+        });
+      }
     }
 
     return jsonResponse({ error: "Action tidak dikenali." }, 400);
