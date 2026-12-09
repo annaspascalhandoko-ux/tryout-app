@@ -4,6 +4,7 @@ import { DashboardLayout } from '../components/DashboardLayout';
 import { Badge, Card, EmptyState, LoadingState } from '../components/ui';
 import { useAuth } from '../contexts/auth-context';
 import { supabase } from '../lib/supabase';
+import { predictNextScore } from '../lib/score-prediction-ml';
 import './SiswaResults.css';
 
 type HistoryItem = {
@@ -51,6 +52,10 @@ export default function SiswaExamHistory() {
         {items.length >= 2 && (() => {
           const ordered = [...items].reverse().slice(-8);
           const peak = Math.max(100, ...ordered.map((x) => Number(x.score)));
+          const prediction = predictNextScore(ordered.map((x) => Number(x.score)));
+          const trendTone =
+            prediction?.trend === 'Naik' ? 'success' : prediction?.trend === 'Turun' ? 'warning' : 'primary';
+          const slopeSign = prediction && prediction.slope > 0 ? '+' : '';
           return (
             <Card className="history-trend-card">
               <div className="history-trend-head">
@@ -69,6 +74,26 @@ export default function SiswaExamHistory() {
                   );
                 })}
               </div>
+              {prediction && (
+                <div className="history-ml-prediction">
+                  <div className="history-ml-badges">
+                    <Badge tone="primary">ML · Regresi Linear</Badge>
+                    <Badge tone={trendTone}>
+                      {prediction.trend === 'Naik'
+                        ? 'Tren Naik'
+                        : prediction.trend === 'Turun'
+                          ? 'Perlu Perbaikan'
+                          : 'Tren Stabil'}
+                    </Badge>
+                  </div>
+                  <div className="history-ml-copy">
+                    <p>
+                      Proyeksi skor tryout berikutnya: <strong>{prediction.predictedScore}</strong>{' '}
+                      <span>(laju {slopeSign}{prediction.slope} poin/sesi · R² = {prediction.rSquared})</span>
+                    </p>
+                  </div>
+                </div>
+              )}
             </Card>
           );
         })()}
