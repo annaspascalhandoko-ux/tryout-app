@@ -43,7 +43,7 @@ class _StudentHomePageState extends State<StudentHomePage> {
       final userId = supabase.auth.currentUser?.id;
       final now = DateTime.now().toUtc().toIso8601String();
 
-      final results = await Future.wait([
+      final results = await Future.wait<dynamic>(<Future<dynamic>>[
         supabase
             .from('tryouts')
             .select('id,title,description,duration,start_at,end_at,subjects(name)')

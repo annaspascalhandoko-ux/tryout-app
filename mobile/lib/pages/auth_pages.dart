@@ -202,7 +202,7 @@ class _LoginPageState extends State<LoginPage> {
                       if (_isRegisterMode) ...[
                         const SizedBox(height: 12),
                         DropdownButtonFormField<String>(
-                          value: _role,
+                          initialValue: _role,
                           decoration: const InputDecoration(
                             labelText: 'Daftar sebagai',
                             border: OutlineInputBorder(),
@@ -346,7 +346,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
-                  value: _role,
+                  initialValue: _role,
                   decoration: const InputDecoration(
                     labelText: 'Peran',
                     border: OutlineInputBorder(),
