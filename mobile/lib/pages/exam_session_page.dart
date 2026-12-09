@@ -5,7 +5,12 @@ import 'exam_result_page.dart';
 
 class ExamSessionPage extends StatefulWidget {
   final int sessionId;
-  const ExamSessionPage({super.key, required this.sessionId});
+  final String initialTitle;
+  const ExamSessionPage({
+    super.key,
+    required this.sessionId,
+    this.initialTitle = 'Sesi Ujian',
+  });
 
   @override
   State<ExamSessionPage> createState() => _ExamSessionPageState();
@@ -16,7 +21,7 @@ class _ExamSessionPageState extends State<ExamSessionPage> {
   bool _submitting = false;
   String? _error;
 
-  String _title = 'Sesi Ujian';
+  late String _title;
   List<Map<String, dynamic>> _questions = [];
   final Map<int, String> _answers = {};
   int _currentIndex = 0;
@@ -26,6 +31,7 @@ class _ExamSessionPageState extends State<ExamSessionPage> {
   @override
   void initState() {
     super.initState();
+    _title = widget.initialTitle;
     _loadSession();
   }
 
@@ -82,15 +88,23 @@ class _ExamSessionPageState extends State<ExamSessionPage> {
       final expiresAt = DateTime.tryParse(
         (session['expires_at'] ?? '').toString(),
       );
+      final serverNow = DateTime.tryParse(
+        (session['server_now'] ?? '').toString(),
+      ) ?? DateTime.now().toUtc();
       final rem = expiresAt != null
-          ? expiresAt.difference(DateTime.now().toUtc()).inSeconds
+          ? expiresAt.difference(serverNow).inSeconds
           : 0;
+
+      if (rem <= 0) {
+        await _finishExam(auto: true);
+        return;
+      }
 
       if (!mounted) return;
       setState(() {
-        _title = (session['tryout_title'] ?? 'Sesi Ujian').toString();
+        _title = (session['tryout_title'] ?? widget.initialTitle).toString();
         _questions = questions;
-        _remainingSeconds = rem > 0 ? rem : 0;
+        _remainingSeconds = rem;
         _loading = false;
       });
 

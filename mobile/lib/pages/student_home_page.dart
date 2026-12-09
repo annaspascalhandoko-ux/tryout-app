@@ -149,7 +149,6 @@ class _StudentHomePageState extends State<StudentHomePage> {
             .insert({
               'tryout_id': tryoutId,
               'student_id': userId,
-              'status': 'in_progress',
             })
             .select('id')
             .single();
@@ -159,7 +158,10 @@ class _StudentHomePageState extends State<StudentHomePage> {
       if (!mounted) return;
       await Navigator.of(context).push(
         MaterialPageRoute(
-          builder: (_) => ExamSessionPage(sessionId: sessionId),
+          builder: (_) => ExamSessionPage(
+            sessionId: sessionId,
+            initialTitle: (tryout['title'] ?? 'Sesi Ujian').toString(),
+          ),
         ),
       );
       _loadAll();
