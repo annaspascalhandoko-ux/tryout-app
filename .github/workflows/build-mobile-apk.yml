@@ -33,7 +33,10 @@ jobs:
 
       - name: Generate Android project scaffold
         run: |
-          flutter create --platforms=android --org com.ruanguji --project-name ruanguji_mobile .
+          rm -rf /tmp/ruanguji_scaffold
+          flutter create --platforms=android --org com.ruanguji --project-name ruanguji_mobile /tmp/ruanguji_scaffold
+          rm -rf android
+          cp -r /tmp/ruanguji_scaffold/android ./android
 
       - name: Configure Supabase OAuth deep link and Internet permission
         run: |
