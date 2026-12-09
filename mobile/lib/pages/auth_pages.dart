@@ -103,12 +103,12 @@ class _LoginPageState extends State<LoginPage> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       const Text(
-                        'RUANGUJI MOBILE',
+                        'AKSES AKUN · RUANGUJI',
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
                           letterSpacing: 1.2,
-                          color: Color(0xFF1D4ED8),
+                          color: Color(0xFF1B4D3E),
                         ),
                       ),
                       const SizedBox(height: 6),

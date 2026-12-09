@@ -251,27 +251,45 @@ class _StudentHomePageState extends State<StudentHomePage> {
       padding: const EdgeInsets.all(16),
       children: [
         Card(
-          color: const Color(0xFF1E3A8A),
+          color: const Color(0xFF12171E),
           child: Padding(
             padding: const EdgeInsets.all(18),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF1B4D3E),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: const Text(
+                    'RUANG BELAJAR SISWA',
+                    style: TextStyle(
+                      color: Color(0xFFEAF3EF),
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.9,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
                 Text(
                   'Selamat datang, $nama',
                   style: const TextStyle(
                     color: Colors.white,
-                    fontSize: 19,
+                    fontSize: 20,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
                 const SizedBox(height: 6),
                 Text(
                   '${_tryouts.length} tryout aktif · ${_history.length} tryout selesai',
-                  style: const TextStyle(color: Color(0xFFDBEAFE)),
+                  style: const TextStyle(color: Color(0xFFCBD5E1)),
                 ),
                 const SizedBox(height: 12),
-                FilledButton.tonal(
+                FilledButton(
                   onPressed: () => setState(() => _tabIndex = 1),
                   child: const Text('Lihat Tryout Tersedia'),
                 ),
@@ -384,13 +402,13 @@ class _StudentHomePageState extends State<StudentHomePage> {
                     const Row(
                       children: [
                         Icon(Icons.auto_awesome,
-                            size: 18, color: Color(0xFF1D4ED8)),
+                            size: 18, color: Color(0xFF1B4D3E)),
                         SizedBox(width: 6),
                         Text(
                           'Rekomendasi Belajar AI',
                           style: TextStyle(
                             fontWeight: FontWeight.w700,
-                            color: Color(0xFF1D4ED8),
+                            color: Color(0xFF1B4D3E),
                           ),
                         ),
                       ],
@@ -483,7 +501,7 @@ class _StudentHomePageState extends State<StudentHomePage> {
                   style: const TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF1D4ED8),
+                    color: Color(0xFF1B4D3E),
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -615,7 +633,7 @@ class _StudentHomePageState extends State<StudentHomePage> {
                     style: const TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
-                      color: Color(0xFF1D4ED8),
+                      color: Color(0xFF1B4D3E),
                     ),
                   ),
                   const Text('Lihat hasil', style: TextStyle(fontSize: 11)),

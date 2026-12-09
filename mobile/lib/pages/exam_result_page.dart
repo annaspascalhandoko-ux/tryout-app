@@ -135,7 +135,7 @@ class _ExamResultPageState extends State<ExamResultPage> {
                                   style: const TextStyle(
                                     fontSize: 28,
                                     fontWeight: FontWeight.w800,
-                                    color: Color(0xFF1D4ED8),
+                                    color: Color(0xFF1B4D3E),
                                   ),
                                 ),
                                 const SizedBox(height: 6),

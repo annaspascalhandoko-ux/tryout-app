@@ -230,7 +230,7 @@ class _ExamSessionPageState extends State<ExamSessionPage> {
                 'Soal ${_currentIndex + 1} dari ${_questions.length}',
                 style: const TextStyle(
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFF1D4ED8),
+                  color: Color(0xFF1B4D3E),
                 ),
               ),
               const SizedBox(height: 10),
@@ -244,23 +244,23 @@ class _ExamSessionPageState extends State<ExamSessionPage> {
                 final isSelected = selected == key;
                 return Card(
                   margin: const EdgeInsets.only(bottom: 10),
-                  color: isSelected ? const Color(0xFFEFF6FF) : Colors.white,
+                  color: isSelected ? const Color(0xFFEAF3EF) : Colors.white,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                     side: BorderSide(
                       color: isSelected
-                          ? const Color(0xFF1D4ED8)
-                          : const Color(0xFFE5E7EB),
+                          ? const Color(0xFF1B4D3E)
+                          : const Color(0xFFE5E2DA),
                       width: isSelected ? 1.8 : 1,
                     ),
                   ),
                   child: ListTile(
                     leading: CircleAvatar(
                       backgroundColor: isSelected
-                          ? const Color(0xFF1D4ED8)
-                          : const Color(0xFFF3F4F6),
+                          ? const Color(0xFF1B4D3E)
+                          : const Color(0xFFF2F0EA),
                       foregroundColor:
-                          isSelected ? Colors.white : Colors.black87,
+                          isSelected ? Colors.white : const Color(0xFF161A22),
                       child: Text(key),
                     ),
                     title: Text(text),
