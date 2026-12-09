@@ -1,0 +1,303 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import '../main.dart';
+import 'exam_result_page.dart';
+
+class ExamSessionPage extends StatefulWidget {
+  final int sessionId;
+  const ExamSessionPage({super.key, required this.sessionId});
+
+  @override
+  State<ExamSessionPage> createState() => _ExamSessionPageState();
+}
+
+class _ExamSessionPageState extends State<ExamSessionPage> {
+  bool _loading = true;
+  bool _submitting = false;
+  String? _error;
+
+  String _title = 'Sesi Ujian';
+  List<Map<String, dynamic>> _questions = [];
+  final Map<int, String> _answers = {};
+  int _currentIndex = 0;
+  int _remainingSeconds = 0;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSession();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _loadSession() async {
+    try {
+      final sessionRows = await supabase.rpc(
+        'get_student_exam_session',
+        params: {'p_session_id': widget.sessionId},
+      ) as List;
+
+      if (sessionRows.isEmpty) {
+        throw Exception('Sesi ujian tidak ditemukan.');
+      }
+
+      final session = sessionRows.first as Map<String, dynamic>;
+      final status = session['status']?.toString();
+      if (status == 'submitted' || status == 'auto_submitted') {
+        if (!mounted) return;
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(
+            builder: (_) => ExamResultPage(sessionId: widget.sessionId),
+          ),
+        );
+        return;
+      }
+
+      final results = await Future.wait([
+        supabase.rpc(
+          'get_student_exam_questions',
+          params: {'p_session_id': widget.sessionId},
+        ),
+        supabase
+            .from('answers')
+            .select('question_id,student_answer')
+            .eq('session_id', widget.sessionId),
+      ]);
+
+      final questions = List<Map<String, dynamic>>.from(results[0] as List);
+      final savedAnswers = List<Map<String, dynamic>>.from(results[1] as List);
+      for (final ans in savedAnswers) {
+        final qId = (ans['question_id'] as num?)?.toInt();
+        final choice = ans['student_answer']?.toString();
+        if (qId != null && choice != null && choice.isNotEmpty) {
+          _answers[qId] = choice;
+        }
+      }
+
+      final expiresAt = DateTime.tryParse(
+        (session['expires_at'] ?? '').toString(),
+      );
+      final rem = expiresAt != null
+          ? expiresAt.difference(DateTime.now().toUtc()).inSeconds
+          : 0;
+
+      if (!mounted) return;
+      setState(() {
+        _title = (session['tryout_title'] ?? 'Sesi Ujian').toString();
+        _questions = questions;
+        _remainingSeconds = rem > 0 ? rem : 0;
+        _loading = false;
+      });
+
+      _timer?.cancel();
+      _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (!mounted) return;
+        if (_remainingSeconds <= 1) {
+          _timer?.cancel();
+          _finishExam(auto: true);
+        } else {
+          setState(() => _remainingSeconds -= 1);
+        }
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = 'Gagal memuat sesi ujian: $e';
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _selectAnswer(int questionId, String choice) async {
+    setState(() => _answers[questionId] = choice);
+    try {
+      await supabase.rpc(
+        'save_student_exam_answer',
+        params: {
+          'p_session_id': widget.sessionId,
+          'p_question_id': questionId,
+          'p_student_answer': choice,
+        },
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal menyimpan jawaban: $e')),
+      );
+    }
+  }
+
+  Future<void> _finishExam({bool auto = false}) async {
+    if (_submitting) return;
+    if (!auto) {
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Kumpulkan Tryout?'),
+          content: Text(
+            'Kamu sudah menjawab ${_answers.length} dari ${_questions.length} soal.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Kumpulkan'),
+            ),
+          ],
+        ),
+      );
+      if (confirm != true) return;
+    }
+
+    setState(() => _submitting = true);
+    try {
+      await supabase.rpc(
+        'finalize_student_exam_session',
+        params: {'p_session_id': widget.sessionId},
+      );
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (_) => ExamResultPage(sessionId: widget.sessionId),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _submitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal mengumpulkan ujian: $e')),
+      );
+    }
+  }
+
+  String _formatClock(int sec) {
+    final m = (sec ~/ 60).toString().padLeft(2, '0');
+    final s = (sec % 60).toString().padLeft(2, '0');
+    return '$m:$s';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(_title),
+        actions: [
+          Center(
+            child: Padding(
+              padding: const EdgeInsets.only(right: 16),
+              child: Text(
+                _formatClock(_remainingSeconds),
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 16,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _error != null
+              ? Center(child: Text(_error!))
+              : _questions.isEmpty
+                  ? const Center(child: Text('Belum ada soal di tryout ini.'))
+                  : _buildQuestionView(),
+    );
+  }
+
+  Widget _buildQuestionView() {
+    final q = _questions[_currentIndex];
+    final qId = (q['question_id'] as num).toInt();
+    final options = (q['options'] as Map?) ?? {};
+    final selected = _answers[qId];
+
+    return Column(
+      children: [
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Text(
+                'Soal ${_currentIndex + 1} dari ${_questions.length}',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF1D4ED8),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                (q['question_text'] ?? '').toString(),
+                style: const TextStyle(fontSize: 16, height: 1.5),
+              ),
+              const SizedBox(height: 18),
+              ...['A', 'B', 'C', 'D'].map((key) {
+                final text = (options[key] ?? '—').toString();
+                final isSelected = selected == key;
+                return Card(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  color: isSelected ? const Color(0xFFEFF6FF) : Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: BorderSide(
+                      color: isSelected
+                          ? const Color(0xFF1D4ED8)
+                          : const Color(0xFFE5E7EB),
+                      width: isSelected ? 1.8 : 1,
+                    ),
+                  ),
+                  child: ListTile(
+                    leading: CircleAvatar(
+                      backgroundColor: isSelected
+                          ? const Color(0xFF1D4ED8)
+                          : const Color(0xFFF3F4F6),
+                      foregroundColor:
+                          isSelected ? Colors.white : Colors.black87,
+                      child: Text(key),
+                    ),
+                    title: Text(text),
+                    onTap: () => _selectAnswer(qId, key),
+                  ),
+                );
+              }),
+            ],
+          ),
+        ),
+        SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              children: [
+                OutlinedButton(
+                  onPressed: _currentIndex > 0
+                      ? () => setState(() => _currentIndex -= 1)
+                      : null,
+                  child: const Text('Sebelumnya'),
+                ),
+                const Spacer(),
+                if (_currentIndex < _questions.length - 1)
+                  FilledButton(
+                    onPressed: () => setState(() => _currentIndex += 1),
+                    child: const Text('Berikutnya'),
+                  )
+                else
+                  FilledButton(
+                    onPressed: _submitting ? null : () => _finishExam(),
+                    child: Text(_submitting ? 'Mengumpulkan…' : 'Selesai'),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
