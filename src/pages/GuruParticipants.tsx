@@ -4,6 +4,7 @@ import { Badge, Button, Card, EmptyState, Feedback, Input, LoadingState } from '
 import { DashboardLayout } from '../components/DashboardLayout';
 import { useAuth } from '../contexts/auth-context';
 import { supabase } from '../lib/supabase';
+import { segmentParticipants, type ParticipantSegmentLevel } from '../lib/participant-segmentation-ml';
 import './GuruParticipants.css';
 
 interface TryoutSummary { tryout_id: number; title: string; completed_count: number }
@@ -38,6 +39,7 @@ export default function GuruParticipants() {
   const [tryoutCount, setTryoutCount] = useState(0);
   const [search, setSearch] = useState('');
   const [selectedTryout, setSelectedTryout] = useState('all');
+  const [segmentFilter, setSegmentFilter] = useState<'Semua' | ParticipantSegmentLevel>('Semua');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -89,16 +91,32 @@ export default function GuruParticipants() {
     return Array.from(tryouts, ([id, title]) => ({ id, title })).sort((a, b) => a.title.localeCompare(b.title, 'id'));
   }, [activities]);
 
+  const segments = useMemo(() => segmentParticipants(activities), [activities]);
+
+  const segmentSummary = useMemo(() => {
+    const levels: ParticipantSegmentLevel[] = ['Unggul', 'Berkembang', 'Perlu Pendampingan'];
+    const allSegments = Array.from(segments.values());
+    return levels.map((level) => {
+      const members = allSegments.filter((s) => s.level === level);
+      const avg = members.length
+        ? Math.round((members.reduce((sum, s) => sum + s.avgScore, 0) / members.length) * 10) / 10
+        : 0;
+      return { level, count: members.length, avg };
+    });
+  }, [segments]);
+
   const filteredActivities = useMemo(() => {
     const query = search.trim().toLocaleLowerCase('id');
     return activities.filter((activity) => {
       const matchesTryout = selectedTryout === 'all' || String(activity.tryout_id) === selectedTryout;
+      const seg = segments.get(activity.student_name);
+      const matchesSegment = segmentFilter === 'Semua' || seg?.level === segmentFilter;
       const matchesSearch = !query
         || activity.student_name.toLocaleLowerCase('id').includes(query)
         || activity.tryout_title.toLocaleLowerCase('id').includes(query);
-      return matchesTryout && matchesSearch;
+      return matchesTryout && matchesSegment && matchesSearch;
     });
-  }, [activities, search, selectedTryout]);
+  }, [activities, search, segmentFilter, segments, selectedTryout]);
 
   const exportCsv = () => {
     const rows = [
@@ -137,11 +155,52 @@ export default function GuruParticipants() {
       {error && <Feedback>{error} <button type="button" onClick={() => void load()}>Coba lagi</button></Feedback>}
       {loading ? <LoadingState label="Memuat peserta…" /> : error ? null : activities.length === 0
         ? <Card><EmptyState icon="users" title={tryoutCount === 0 ? 'Belum ada paket tryout' : 'Belum ada peserta selesai'} description={tryoutCount === 0 ? 'Buat dan publikasikan paket tryout agar peserta dapat mulai mengerjakan.' : 'Hasil peserta akan muncul setelah mereka mengumpulkan tryout.'} /></Card>
-        : <section className="guru-participants-section">
+        : <>
+          {segments.size > 0 && (
+            <section className="guru-participants-ml-section" aria-label="Segmentasi peserta K-Means">
+              <div className="guru-participants-ml-head">
+                <div>
+                  <span className="eyebrow">MACHINE LEARNING · K-MEANS</span>
+                  <h3>Segmentasi profil peserta</h3>
+                  <p>Mengelompokkan {segments.size} peserta berdasarkan rata-rata skor dan konsistensi penyelesaian tepat waktu.</p>
+                </div>
+                {segmentFilter !== 'Semua' && (
+                  <Button type="button" variant="secondary" onClick={() => setSegmentFilter('Semua')}>
+                    Tampilkan semua
+                  </Button>
+                )}
+              </div>
+              <div className="guru-participants-ml-grid">
+                {segmentSummary.map((item) => {
+                  const tone = item.level === 'Unggul' ? 'success' : item.level === 'Berkembang' ? 'primary' : 'warning';
+                  const active = segmentFilter === item.level;
+                  return (
+                    <button
+                      type="button"
+                      key={item.level}
+                      className={`guru-ml-segment-card${active ? ' is-active' : ''}`}
+                      onClick={() => setSegmentFilter((prev) => (prev === item.level ? 'Semua' : item.level))}
+                    >
+                      <div className="guru-ml-segment-top">
+                        <Badge tone={tone}>ML · {item.level}</Badge>
+                        <span>{item.count} siswa</span>
+                      </div>
+                      <strong>Rata-rata skor {item.avg}</strong>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+          <section className="guru-participants-section">
           <div className="guru-participants-toolbar"><div><h3>Riwayat penyelesaian</h3><p>Satu siswa dapat muncul beberapa kali jika menyelesaikan beberapa paket.</p></div><div className="guru-participants-controls"><Input label="Cari peserta atau tryout" id="participant-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Ketik nama atau judul tryout" /><div className="field guru-participants-filter"><label htmlFor="participant-tryout-filter">Paket tryout</label><select id="participant-tryout-filter" value={selectedTryout} onChange={(event) => setSelectedTryout(event.target.value)}><option value="all">Semua paket</option>{availableTryouts.map((tryout) => <option key={tryout.id} value={tryout.id}>{tryout.title}</option>)}</select></div><Button type="button" variant="secondary" onClick={exportCsv} disabled={filteredActivities.length === 0}>Unduh CSV</Button></div></div>
           {filteredActivities.length === 0 ? <Card><EmptyState icon="search" title="Tidak ada hasil pencarian" description="Coba kata kunci lain untuk mencari peserta atau paket tryout." /></Card>
-            : <Card className="guru-participants-table-wrap"><table className="guru-participants-table"><thead><tr><th>Peserta</th><th>Paket tryout</th><th>Nilai</th><th>Status</th><th>Dikumpulkan</th></tr></thead><tbody>{filteredActivities.map((activity) => <tr key={`${activity.tryout_id}-${activity.student_name}-${activity.started_at}`}><td>{activity.student_name}</td><td>{activity.tryout_title}</td><td>{activity.is_graded ? scoreText(activity.score) : <span className="guru-pending-score">Menunggu penilaian</span>}</td><td><Badge tone={activity.status === 'auto_submitted' ? 'warning' : 'success'}>{activity.status === 'auto_submitted' ? 'Auto-submit' : 'Manual'}</Badge></td><td>{dateTime(activity.submitted_at)}</td></tr>)}</tbody></table></Card>}
-        </section>}
+            : <Card className="guru-participants-table-wrap"><table className="guru-participants-table"><thead><tr><th>Peserta</th><th>Segmen ML</th><th>Paket tryout</th><th>Nilai</th><th>Status</th><th>Dikumpulkan</th></tr></thead><tbody>{filteredActivities.map((activity) => {
+              const seg = segments.get(activity.student_name);
+              return <tr key={`${activity.tryout_id}-${activity.student_name}-${activity.started_at}`}><td>{activity.student_name}</td><td>{seg ? <Badge tone={seg.tone}>{seg.level}</Badge> : <span className="guru-pending-score">—</span>}</td><td>{activity.tryout_title}</td><td>{activity.is_graded ? scoreText(activity.score) : <span className="guru-pending-score">Menunggu penilaian</span>}</td><td><Badge tone={activity.status === 'auto_submitted' ? 'warning' : 'success'}>{activity.status === 'auto_submitted' ? 'Auto-submit' : 'Manual'}</Badge></td><td>{dateTime(activity.submitted_at)}</td></tr>;
+            })}</tbody></table></Card>}
+        </section>
+        </>}
     </div>
   </DashboardLayout>;
 }
