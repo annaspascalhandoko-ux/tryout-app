@@ -41,6 +41,13 @@ type RankInfo = {
   average_score: number | null;
 };
 
+type LeaderboardEntry = {
+  rank: number;
+  student_name: string;
+  score: number;
+  is_self: boolean;
+};
+
 type AiExplanationState = {
   loading: boolean;
   text?: string;
@@ -65,6 +72,7 @@ export default function SiswaExamResult() {
   const [review, setReview] = useState<ReviewItem[]>([]);
   const [images, setImages] = useState<Record<number, string>>({});
   const [rankInfo, setRankInfo] = useState<RankInfo | null>(null);
+  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [aiExplanations, setAiExplanations] = useState<Record<number, AiExplanationState>>({});
@@ -119,11 +127,12 @@ export default function SiswaExamResult() {
       return;
     }
     const id = Number(sessionId);
-    const [resultRes, reviewRes, imagesRes, rankRes] = await Promise.all([
+    const [resultRes, reviewRes, imagesRes, rankRes, lbRes] = await Promise.all([
       supabase.rpc('get_student_exam_result', { p_session_id: id }),
       supabase.rpc('get_student_exam_review', { p_session_id: id }),
       supabase.rpc('get_student_question_images', { p_session_id: id }),
       supabase.rpc('get_student_exam_rank', { p_session_id: id }),
+      supabase.rpc('get_student_exam_leaderboard', { p_session_id: id }),
     ]);
     if (resultRes.error) {
       if (import.meta.env.DEV) console.error('[SiswaExamResult.load]', { code: resultRes.error.code, message: resultRes.error.message });
@@ -132,6 +141,7 @@ export default function SiswaExamResult() {
       setReview([]);
       setImages({});
       setRankInfo(null);
+      setLeaderboard([]);
     } else {
       setError('');
       setResult(((resultRes.data ?? []) as ExamResult[])[0] ?? null);
@@ -139,6 +149,7 @@ export default function SiswaExamResult() {
       const imageRows = imagesRes.error ? [] : ((imagesRes.data ?? []) as Array<{ question_id: number; image_url: string }>);
       setImages(Object.fromEntries(imageRows.map((row) => [row.question_id, row.image_url])));
       setRankInfo(rankRes.error ? null : (((rankRes.data ?? []) as RankInfo[])[0] ?? null));
+      setLeaderboard(lbRes.error ? [] : ((lbRes.data ?? []) as LeaderboardEntry[]));
     }
     setLoading(false);
   }, [sessionId]);
@@ -191,6 +202,29 @@ export default function SiswaExamResult() {
             <Card><span>Belum dijawab</span><strong>{result.unanswered_count}</strong></Card>
           </div>
           <Card className="result-meta"><div><span>Mulai</span><strong>{dateTime(result.started_at)}</strong></div><div><span>Selesai</span><strong>{dateTime(result.submitted_at)}</strong></div><div><span>Waktu pengerjaan</span><strong>{formatDuration(result.duration)}</strong></div></Card>
+
+          {leaderboard.length > 0 && (
+            <Card className="result-leaderboard-card">
+              <div className="result-leaderboard-head">
+                <div>
+                  <span className="eyebrow">PAPAN PERINGKAT</span>
+                  <h3>Top {leaderboard.length} peserta terbaik</h3>
+                </div>
+              </div>
+              <div className="result-leaderboard-list">
+                {leaderboard.map((entry, idx) => (
+                  <div className={`result-leaderboard-row${entry.is_self ? ' is-self' : ''}`} key={`${entry.student_name}-${idx}`}>
+                    <span className="result-lb-rank">#{entry.rank}</span>
+                    <span className="result-lb-name">
+                      {entry.student_name}
+                      {entry.is_self && <Badge tone="success">Kamu</Badge>}
+                    </span>
+                    <strong className="result-lb-score">{Number(entry.score)}</strong>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          )}
 
           {review.length > 0 && (
             <section className="result-review-section">

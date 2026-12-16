@@ -69,3 +69,11 @@
 .history-trend-col.is-prediction strong { color: var(--brand); }
 .history-trend-col.is-prediction .history-trend-track span { background: var(--brand-soft); border: 2px dashed var(--brand); box-sizing: border-box; }
 .history-trend-col.is-prediction small { color: var(--brand); font-weight: 700; }
+.result-leaderboard-card { display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; }
+.result-leaderboard-head h3 { margin: 2px 0 0; font-size: 1rem; font-weight: 750; color: var(--ink); }
+.result-leaderboard-list { display: flex; flex-direction: column; gap: 8px; }
+.result-leaderboard-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--canvas); }
+.result-leaderboard-row.is-self { border-color: var(--brand); background: var(--brand-soft); }
+.result-lb-rank { min-width: 32px; font-family: var(--font-mono); font-weight: 700; font-size: .82rem; color: var(--brand); }
+.result-lb-name { flex: 1; display: inline-flex; align-items: center; gap: 8px; font-size: .84rem; font-weight: 600; color: var(--ink); }
+.result-lb-score { font-family: var(--font-mono); font-size: .92rem; color: var(--ink); }

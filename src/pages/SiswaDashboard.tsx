@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/auth-context';
 import { DashboardLayout } from '../components/DashboardLayout';
 import { Badge, Button, Card, Icon } from '../components/ui';
+import { predictNextScore } from '../lib/score-prediction-ml';
 
 type HistorySummary = {
   session_id: number;
@@ -48,6 +49,22 @@ export default function SiswaDashboard() {
   const [aiNotice, setAiNotice] = useState('');
   const [aiError, setAiError] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
+  const [predictedScore, setPredictedScore] = useState<number | null>(null);
+  const [targetScore, setTargetScore] = useState<number>(() => {
+    const saved = typeof window !== 'undefined' && user?.id
+      ? window.localStorage.getItem(`ruanguji_target_score_${user.id}`)
+      : null;
+    const parsed = saved ? Number(saved) : NaN;
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 80;
+  });
+
+  const updateTargetScore = (next: number) => {
+    const clamped = Math.max(1, Math.min(100, Math.round(next)));
+    setTargetScore(clamped);
+    if (user?.id) {
+      window.localStorage.setItem(`ruanguji_target_score_${user.id}`, String(clamped));
+    }
+  };
 
   const requestStudyRecommendation = async () => {
     if (diagnostics.length === 0) return;
@@ -103,6 +120,8 @@ export default function SiswaDashboard() {
       const history = (historyRes.data ?? []) as HistorySummary[];
       setCompletedCount(history.length);
       setLatestScore(history.length > 0 ? Number(history[0].score) : null);
+      const pred = predictNextScore([...history].reverse().slice(-8).map((h) => Number(h.score)));
+      setPredictedScore(pred ? pred.predictedScore : null);
     }
     if (!sessionRes.error && sessionRes.data) {
       setOngoingSession(sessionRes.data as unknown as ActiveSession);
@@ -155,6 +174,45 @@ export default function SiswaDashboard() {
             <Link className="button button-primary" to={`/siswa/session/${ongoingSession.id}`}>Lanjutkan sesi <Icon name="arrow" size={15} /></Link>
           </Card>
         )}
+
+        {diagnostics.length > 0 && (() => {
+          const totalQ = diagnostics.reduce((s, d) => s + Number(d.total_questions), 0);
+          const totalC = diagnostics.reduce((s, d) => s + Number(d.correct_count), 0);
+          const overallAcc = totalQ > 0 ? Math.round((totalC / totalQ) * 100) : 0;
+          const progressPct = Math.max(0, Math.min(100, Math.round((overallAcc / targetScore) * 100)));
+          return (
+            <Card className="target-score-card">
+              <div className="target-score-head">
+                <div>
+                  <span className="eyebrow">TARGET BELAJAR</span>
+                  <h3>Target akurasi pribadi: {targetScore}%</h3>
+                  <p>
+                    Akurasi keseluruhan saat ini <strong>{overallAcc}%</strong> ({totalC}/{totalQ} benar)
+                    {predictedScore !== null ? ` · Proyeksi skor ML berikutnya: ${predictedScore}` : ''}
+                  </p>
+                </div>
+                <label className="target-score-input">
+                  <span>Ubah target</span>
+                  <input
+                    type="number"
+                    min={10}
+                    max={100}
+                    value={targetScore}
+                    onChange={(e) => updateTargetScore(Number(e.target.value) || 80)}
+                  />
+                </label>
+              </div>
+              <div className="diagnostics-track" role="img" aria-label={`Progres target belajar ${progressPct}%`}>
+                <span style={{ width: `${progressPct}%` }} />
+              </div>
+              <small className="target-score-foot">
+                {overallAcc >= targetScore
+                  ? 'Target tercapai! Tingkatkan targetmu untuk tantangan lebih tinggi.'
+                  : `Kurang ${targetScore - overallAcc}% lagi untuk mencapai target.`}
+              </small>
+            </Card>
+          );
+        })()}
 
         {diagnostics.length > 0 && (
           <section className="diagnostics-section">
