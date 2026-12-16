@@ -66,3 +66,6 @@
 .history-ml-copy p { margin: 0; font-size: .84rem; color: var(--ink-secondary); }
 .history-ml-copy strong { color: var(--ink); font-size: .95rem; }
 .history-ml-copy span { color: var(--muted); font-size: .78rem; }
+.history-trend-col.is-prediction strong { color: var(--brand); }
+.history-trend-col.is-prediction .history-trend-track span { background: var(--brand-soft); border: 2px dashed var(--brand); box-sizing: border-box; }
+.history-trend-col.is-prediction small { color: var(--brand); font-weight: 700; }

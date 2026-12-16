@@ -79,6 +79,7 @@ export default function GuruStatistics() {
   const [detailLoading, setDetailLoading] = useState(false);
   const [error, setError] = useState('');
   const [detailError, setDetailError] = useState('');
+  const [clusterFilter, setClusterFilter] = useState<'Semua' | 'Mudah' | 'Sedang' | 'Sulit'>('Semua');
 
   const loadStatistics = useCallback(async () => {
     setLoading(true);
@@ -142,6 +143,31 @@ export default function GuruStatistics() {
     return buckets.map((b) => ({ ...b, pct: Math.round((b.count / peak) * 100) }));
   }, [results]);
   const mlDifficulty = useMemo(() => predictQuestionDifficulty(questions), [questions]);
+  const clusterSummary = useMemo(() => {
+    const levels: Array<'Mudah' | 'Sedang' | 'Sulit'> = ['Mudah', 'Sedang', 'Sulit'];
+    return levels.map((level) => {
+      const matched = questions.filter((q) => {
+        const pred = mlDifficulty.get(q.question_order);
+        const fallback = difficultyInfo(q.success_percentage);
+        const label = pred ? pred.level : fallback?.label;
+        return label === level;
+      });
+      const avg = matched.length
+        ? Math.round(
+            matched.reduce((sum, q) => sum + Number(q.success_percentage ?? 0), 0) / matched.length,
+          )
+        : 0;
+      return { level, count: matched.length, avg };
+    });
+  }, [mlDifficulty, questions]);
+  const filteredQuestions = useMemo(() => {
+    if (clusterFilter === 'Semua') return questions;
+    return questions.filter((q) => {
+      const pred = mlDifficulty.get(q.question_order);
+      const fallback = difficultyInfo(q.success_percentage);
+      return (pred ? pred.level : fallback?.label) === clusterFilter;
+    });
+  }, [clusterFilter, mlDifficulty, questions]);
 
   useEffect(() => {
     let active = true;
@@ -215,7 +241,43 @@ export default function GuruStatistics() {
 
         <section className="guru-statistics-section"><div className="section-heading"><div><span className="eyebrow">ANALISIS SOAL</span><h2>Statistik &amp; kalibrasi kesulitan soal</h2><p>K-Means mengelompokkan pola keberhasilan dan jawaban kosong antarsoal dalam paket ini. Label menunjukkan tingkat kesulitan relatif terhadap soal lain.</p></div></div>
           {questions.length > 0 && <Card className="guru-ml-note"><strong>Pengelompokan Machine Learning · K-Means</strong><span>Model membandingkan persentase benar dan kosong. Diperlukan minimal 3 pola soal yang berbeda; jika datanya belum cukup, gunakan persentase keberhasilan sebagai acuan sementara.</span></Card>}
-          {questions.length === 0 ? <Card><EmptyState icon="book" title="Belum ada data soal" description="Statistik soal tersedia setelah ada hasil yang dinilai." /></Card> : <div className="guru-question-statistics-list">{questions.map((question) => {
+          {questions.length > 0 && (
+            <>
+              <div className="guru-ml-cluster-grid">
+                {clusterSummary.map((c) => {
+                  const tone = c.level === 'Mudah' ? 'success' : c.level === 'Sedang' ? 'primary' : 'warning';
+                  const active = clusterFilter === c.level;
+                  return (
+                    <button
+                      type="button"
+                      key={c.level}
+                      className={`guru-ml-cluster-card${active ? ' is-active' : ''}`}
+                      onClick={() => setClusterFilter((prev) => (prev === c.level ? 'Semua' : c.level))}
+                    >
+                      <div className="guru-ml-cluster-head">
+                        <Badge tone={tone}>{mlDifficulty.size > 0 ? `ML · ${c.level}` : c.level}</Badge>
+                        <span>{c.count} soal</span>
+                      </div>
+                      <strong>Rata-rata benar {c.avg}%</strong>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="guru-ml-filters" role="group" aria-label="Filter klaster kesulitan soal">
+                {(['Semua', 'Mudah', 'Sedang', 'Sulit'] as const).map((level) => (
+                  <button
+                    type="button"
+                    key={level}
+                    className={`guru-ml-filter-btn${clusterFilter === level ? ' is-active' : ''}`}
+                    onClick={() => setClusterFilter(level)}
+                  >
+                    {level}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+          {questions.length === 0 ? <Card><EmptyState icon="book" title="Belum ada data soal" description="Statistik soal tersedia setelah ada hasil yang dinilai." /></Card> : <div className="guru-question-statistics-list">{filteredQuestions.map((question) => {
             const diff = mlDifficulty.get(question.question_order) ?? difficultyInfo(question.success_percentage);
             return <Card className="guru-question-stat-card" key={question.question_order}>
             <div className="guru-question-stat-heading"><div className="guru-question-stat-badges"><Badge tone="primary">Soal {question.question_order}</Badge>{diff && <Badge tone={diff.tone}>{mlDifficulty.has(question.question_order) ? 'ML · ' : 'Acuan · '}{'level' in diff ? diff.level : diff.label}</Badge>}</div><span>{question.graded_session_count} hasil dinilai</span></div><p>{question.question_text}</p>

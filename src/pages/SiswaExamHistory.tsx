@@ -73,6 +73,15 @@ export default function SiswaExamHistory() {
                     </div>
                   );
                 })}
+                {prediction && (
+                  <div className="history-trend-col is-prediction" title={`Prediksi berikutnya: ${prediction.predictedScore}`}>
+                    <strong>{prediction.predictedScore}</strong>
+                    <div className="history-trend-track">
+                      <span style={{ height: `${Math.max(8, Math.round((prediction.predictedScore / peak) * 100))}%` }} />
+                    </div>
+                    <small>Prediksi ML</small>
+                  </div>
+                )}
               </div>
               {prediction && (
                 <div className="history-ml-prediction">
