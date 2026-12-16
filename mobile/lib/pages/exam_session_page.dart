@@ -24,6 +24,8 @@ class _ExamSessionPageState extends State<ExamSessionPage> {
   late String _title;
   List<Map<String, dynamic>> _questions = [];
   final Map<int, String> _answers = {};
+  final Map<int, String> _images = {};
+  final Map<int, String> _saveStates = {}; // 'saving' | 'saved' | 'error'
   int _currentIndex = 0;
   int _remainingSeconds = 0;
   Timer? _timer;
@@ -64,7 +66,7 @@ class _ExamSessionPageState extends State<ExamSessionPage> {
         return;
       }
 
-      final results = await Future.wait([
+      final results = await Future.wait<dynamic>(<Future<dynamic>>[
         supabase.rpc(
           'get_student_exam_questions',
           params: {'p_session_id': widget.sessionId},
@@ -73,15 +75,28 @@ class _ExamSessionPageState extends State<ExamSessionPage> {
             .from('answers')
             .select('question_id,student_answer')
             .eq('session_id', widget.sessionId),
+        supabase.rpc(
+          'get_student_question_images',
+          params: {'p_session_id': widget.sessionId},
+        ),
       ]);
 
       final questions = List<Map<String, dynamic>>.from(results[0] as List);
       final savedAnswers = List<Map<String, dynamic>>.from(results[1] as List);
+      final imageRows = List<Map<String, dynamic>>.from(results[2] as List);
+      for (final img in imageRows) {
+        final qId = (img['question_id'] as num?)?.toInt();
+        final url = img['image_url']?.toString();
+        if (qId != null && url != null && url.isNotEmpty) {
+          _images[qId] = url;
+        }
+      }
       for (final ans in savedAnswers) {
         final qId = (ans['question_id'] as num?)?.toInt();
         final choice = ans['student_answer']?.toString();
         if (qId != null && choice != null && choice.isNotEmpty) {
           _answers[qId] = choice;
+          _saveStates[qId] = 'saved';
         }
       }
 
@@ -128,7 +143,10 @@ class _ExamSessionPageState extends State<ExamSessionPage> {
   }
 
   Future<void> _selectAnswer(int questionId, String choice) async {
-    setState(() => _answers[questionId] = choice);
+    setState(() {
+      _answers[questionId] = choice;
+      _saveStates[questionId] = 'saving';
+    });
     try {
       await supabase.rpc(
         'save_student_exam_answer',
@@ -138,8 +156,11 @@ class _ExamSessionPageState extends State<ExamSessionPage> {
           'p_student_answer': choice,
         },
       );
+      if (!mounted) return;
+      setState(() => _saveStates[questionId] = 'saved');
     } catch (e) {
       if (!mounted) return;
+      setState(() => _saveStates[questionId] = 'error');
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Gagal menyimpan jawaban: $e')),
       );
@@ -233,25 +254,108 @@ class _ExamSessionPageState extends State<ExamSessionPage> {
     final qId = (q['question_id'] as num).toInt();
     final options = (q['options'] as Map?) ?? {};
     final selected = _answers[qId];
+    final imageUrl = _images[qId];
+    final saveState = _saveStates[qId];
 
     return Column(
       children: [
+        Container(
+          height: 54,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            border: Border(bottom: BorderSide(color: Color(0xFFE5E2DA))),
+          ),
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: _questions.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 6),
+            itemBuilder: (context, idx) {
+              final itemId = (_questions[idx]['question_id'] as num).toInt();
+              final isCurrent = idx == _currentIndex;
+              final isAnswered = _answers.containsKey(itemId);
+              return InkWell(
+                onTap: () => setState(() => _currentIndex = idx),
+                borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  width: 36,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: isCurrent
+                        ? const Color(0xFF1B4D3E)
+                        : isAnswered
+                            ? const Color(0xFFEAF3EF)
+                            : const Color(0xFFF2F0EA),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: isCurrent || isAnswered
+                          ? const Color(0xFF1B4D3E)
+                          : const Color(0xFFD2CEC3),
+                    ),
+                  ),
+                  child: Text(
+                    '${idx + 1}',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: isCurrent
+                          ? Colors.white
+                          : isAnswered
+                              ? const Color(0xFF1B4D3E)
+                              : const Color(0xFF161A22),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
         Expanded(
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              Text(
-                'Soal ${_currentIndex + 1} dari ${_questions.length}',
-                style: const TextStyle(
-                  fontWeight: FontWeight.w700,
-                  color: Color(0xFF1B4D3E),
-                ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Soal ${_currentIndex + 1} dari ${_questions.length}',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF1B4D3E),
+                    ),
+                  ),
+                  if (saveState != null)
+                    Text(
+                      saveState == 'saving'
+                          ? 'Menyimpan…'
+                          : saveState == 'saved'
+                              ? 'Tersimpan'
+                              : 'Gagal simpan',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: saveState == 'error'
+                            ? const Color(0xFFB91C1C)
+                            : const Color(0xFF15803D),
+                      ),
+                    ),
+                ],
               ),
               const SizedBox(height: 10),
               Text(
                 (q['question_text'] ?? '').toString(),
                 style: const TextStyle(fontSize: 16, height: 1.5),
               ),
+              if (imageUrl != null) ...[
+                const SizedBox(height: 12),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: Image.network(
+                    imageUrl,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                  ),
+                ),
+              ],
               const SizedBox(height: 18),
               ...['A', 'B', 'C', 'D'].map((key) {
                 final text = (options[key] ?? '—').toString();

@@ -15,10 +15,44 @@ class _ExamResultPageState extends State<ExamResultPage> {
   Map<String, dynamic>? _result;
   List<Map<String, dynamic>> _review = [];
   Map<String, dynamic>? _rank;
+  final Map<int, String> _images = {};
 
   final Map<int, bool> _aiLoading = {};
   final Map<int, String> _aiExplanations = {};
   final Map<int, String> _aiErrors = {};
+
+  String _cleanMath(String input) {
+    return input
+        .replaceAll(r'\Rightarrow', '⇒')
+        .replaceAll(r'\times', '×')
+        .replaceAll(r'\cdot', '·')
+        .replaceAll(r'\leq', '≤')
+        .replaceAll(r'\geq', '≥')
+        .replaceAll(r'\neq', '≠')
+        .replaceAll(r'\sqrt', '√')
+        .replaceAll(RegExp(r'\\frac\{([^}]+)\}\{([^}]+)\}'), r'(\1)/(\2)')
+        .replaceAll(r'$', '');
+  }
+
+  Widget _buildRichText(String raw, {double fontSize = 13}) {
+    final cleaned = _cleanMath(raw);
+    final parts = cleaned.split('**');
+    final spans = <TextSpan>[];
+    for (var i = 0; i < parts.length; i++) {
+      spans.add(
+        TextSpan(
+          text: parts[i],
+          style: TextStyle(
+            fontSize: fontSize,
+            height: 1.5,
+            color: const Color(0xFF161A22),
+            fontWeight: i.isOdd ? FontWeight.w700 : FontWeight.w400,
+          ),
+        ),
+      );
+    }
+    return RichText(text: TextSpan(children: spans));
+  }
 
   @override
   void initState() {
@@ -28,7 +62,7 @@ class _ExamResultPageState extends State<ExamResultPage> {
 
   Future<void> _load() async {
     try {
-      final responses = await Future.wait([
+      final responses = await Future.wait<dynamic>(<Future<dynamic>>[
         supabase.rpc(
           'get_student_exam_result',
           params: {'p_session_id': widget.sessionId},
@@ -41,11 +75,23 @@ class _ExamResultPageState extends State<ExamResultPage> {
           'get_student_exam_rank',
           params: {'p_session_id': widget.sessionId},
         ),
+        supabase.rpc(
+          'get_student_question_images',
+          params: {'p_session_id': widget.sessionId},
+        ),
       ]);
 
       final resList = responses[0] as List;
       final revList = responses[1] as List;
       final rankList = responses[2] as List;
+      final imgList = List<Map<String, dynamic>>.from(responses[3] as List);
+      for (final img in imgList) {
+        final qId = (img['question_id'] as num?)?.toInt();
+        final url = img['image_url']?.toString();
+        if (qId != null && url != null && url.isNotEmpty) {
+          _images[qId] = url;
+        }
+      }
 
       if (!mounted) return;
       setState(() {
@@ -206,10 +252,22 @@ class _ExamResultPageState extends State<ExamResultPage> {
                                     ],
                                   ),
                                   const SizedBox(height: 8),
-                                  Text(
+                                  _buildRichText(
                                     (item['question_text'] ?? '').toString(),
-                                    style: const TextStyle(fontSize: 15),
+                                    fontSize: 15,
                                   ),
+                                  if (_images[qId] != null) ...[
+                                    const SizedBox(height: 8),
+                                    ClipRRect(
+                                      borderRadius: BorderRadius.circular(8),
+                                      child: Image.network(
+                                        _images[qId]!,
+                                        fit: BoxFit.contain,
+                                        errorBuilder: (_, __, ___) =>
+                                            const SizedBox.shrink(),
+                                      ),
+                                    ),
+                                  ],
                                   const SizedBox(height: 8),
                                   Text(
                                     'Kunci: ${item['correct_key']} · Jawabanmu: ${studentAns ?? '—'}',
@@ -256,16 +314,13 @@ class _ExamResultPageState extends State<ExamResultPage> {
                                       margin: const EdgeInsets.only(top: 10),
                                       padding: const EdgeInsets.all(12),
                                       decoration: BoxDecoration(
-                                        color: const Color(0xFFF8FAFC),
+                                        color: const Color(0xFFF7F6F2),
                                         borderRadius: BorderRadius.circular(10),
                                         border: Border.all(
-                                          color: const Color(0xFFCBD5E1),
+                                          color: const Color(0xFFE5E2DA),
                                         ),
                                       ),
-                                      child: Text(
-                                        aiText,
-                                        style: const TextStyle(fontSize: 13),
-                                      ),
+                                      child: _buildRichText(aiText, fontSize: 13),
                                     ),
                                 ],
                               ),
