@@ -4,6 +4,7 @@ import { DashboardLayout } from '../components/DashboardLayout';
 import { Badge, Button, Card, EmptyState, Feedback, Icon, LoadingState } from '../components/ui';
 import { useAuth } from '../contexts/auth-context';
 import { supabase } from '../lib/supabase';
+import { predictQuestionDifficulty } from '../lib/question-difficulty-ml';
 import './GuruStatistics.css';
 
 type TryoutStatistics = {
@@ -140,6 +141,7 @@ export default function GuruStatistics() {
     const peak = Math.max(1, ...buckets.map((b) => b.count));
     return buckets.map((b) => ({ ...b, pct: Math.round((b.count / peak) * 100) }));
   }, [results]);
+  const mlDifficulty = useMemo(() => predictQuestionDifficulty(questions), [questions]);
 
   useEffect(() => {
     let active = true;
@@ -211,11 +213,12 @@ export default function GuruStatistics() {
           })}</tbody></table></Card>}
         </section>
 
-        <section className="guru-statistics-section"><div className="section-heading"><div><span className="eyebrow">ANALISIS SOAL</span><h2>Statistik &amp; kalibrasi kesulitan soal</h2><p>Tingkat kesulitan diklasifikasikan otomatis dari persentase keberhasilan peserta.</p></div></div>
+        <section className="guru-statistics-section"><div className="section-heading"><div><span className="eyebrow">ANALISIS SOAL</span><h2>Statistik &amp; kalibrasi kesulitan soal</h2><p>K-Means mengelompokkan pola keberhasilan dan jawaban kosong antarsoal dalam paket ini. Label menunjukkan tingkat kesulitan relatif terhadap soal lain.</p></div></div>
+          {questions.length > 0 && <Card className="guru-ml-note"><strong>Pengelompokan Machine Learning · K-Means</strong><span>Model membandingkan persentase benar dan kosong. Diperlukan minimal 3 pola soal yang berbeda; jika datanya belum cukup, gunakan persentase keberhasilan sebagai acuan sementara.</span></Card>}
           {questions.length === 0 ? <Card><EmptyState icon="book" title="Belum ada data soal" description="Statistik soal tersedia setelah ada hasil yang dinilai." /></Card> : <div className="guru-question-statistics-list">{questions.map((question) => {
-            const diff = difficultyInfo(question.success_percentage);
+            const diff = mlDifficulty.get(question.question_order) ?? difficultyInfo(question.success_percentage);
             return <Card className="guru-question-stat-card" key={question.question_order}>
-            <div className="guru-question-stat-heading"><div className="guru-question-stat-badges"><Badge tone="primary">Soal {question.question_order}</Badge>{diff && <Badge tone={diff.tone}>{diff.label}</Badge>}</div><span>{question.graded_session_count} hasil dinilai</span></div><p>{question.question_text}</p>
+            <div className="guru-question-stat-heading"><div className="guru-question-stat-badges"><Badge tone="primary">Soal {question.question_order}</Badge>{diff && <Badge tone={diff.tone}>{mlDifficulty.has(question.question_order) ? 'ML · ' : 'Acuan · '}{'level' in diff ? diff.level : diff.label}</Badge>}</div><span>{question.graded_session_count} hasil dinilai</span></div><p>{question.question_text}</p>
             <div className="guru-question-stat-counts"><span><strong>{question.correct_count}</strong> benar</span><span><strong>{question.wrong_count}</strong> salah</span><span><strong>{question.unanswered_count}</strong> kosong</span><strong className="guru-success-rate">{question.success_percentage === null ? '—' : `${scoreText(question.success_percentage)}%`}</strong></div>
             <div className="guru-success-track" role="img" aria-label={`Keberhasilan ${question.success_percentage ?? 0} persen`}><span style={{ width: `${Math.max(0, Math.min(100, Number(question.success_percentage ?? 0)))}%` }} /></div>
           </Card>;

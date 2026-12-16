@@ -30,6 +30,9 @@
 .guru-results-table td:first-child { color: var(--ink); font-weight: 650; }
 .guru-pending-score { color: var(--accent-amber); font-size: .7rem; font-weight: 600; }
 .guru-question-statistics-list { display: grid; gap: 12px; }
+.guru-ml-note { display: grid; gap: 5px; margin-bottom: 12px; padding: 14px 18px; }
+.guru-ml-note strong { color: var(--ink); font-size: .8rem; }
+.guru-ml-note span { color: var(--muted-strong); font-size: .75rem; line-height: 1.55; }
 .guru-question-stat-card { display: flex; flex-direction: column; gap: 11px; padding: 18px 20px; }
 .guru-question-stat-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .guru-question-stat-badges { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
